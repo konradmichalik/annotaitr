@@ -85,7 +85,7 @@ async function listenOnFirstFreePort(app, candidates, host) {
  * @param {string} [options.htmlContent] - pre-loaded HTML to serve at `/` directly,
  *   instead of reading `bundleDir`. Used by apps/opencode, which bundles its own
  *   copy of the client HTML alongside the plugin rather than shipping client/dist.
- * @param {string[]} [options.staticDirs] - extra directories served as static assets
+ * @param {string[]} [options.staticHandlers] - extra middleware that serves static assets
  *   (markdown mode serves each annotated file's directory plus cwd, for relative
  *   images; image mode needs none)
  * @param {(app: import('express').Express, ctx: { safeResolve: Function }) => void} options.mountRoutes
@@ -93,7 +93,7 @@ async function listenOnFirstFreePort(app, candidates, host) {
  *   decision promise exactly once
  * @param {Function} [options.onReady] - (url, port) => void
  */
-export async function startAnnotatorServer({ bundleDir, htmlContent = null, staticDirs = [], mountRoutes, onReady = null }) {
+export async function startAnnotatorServer({ bundleDir, htmlContent = null, staticHandlers = [], mountRoutes, onReady = null }) {
   let preloadedHtml = htmlContent
   if (!preloadedHtml) {
     const distIndex = join(bundleDir, 'index.html')
@@ -120,12 +120,7 @@ export async function startAnnotatorServer({ bundleDir, htmlContent = null, stat
     app.use(express.static(bundleDir))
   }
 
-  const servedDirs = new Set()
-  for (const dir of staticDirs) {
-    if (servedDirs.has(dir)) { continue }
-    servedDirs.add(dir)
-    app.use(express.static(dir))
-  }
+  for (const handler of staticHandlers) { app.use(handler) }
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' })

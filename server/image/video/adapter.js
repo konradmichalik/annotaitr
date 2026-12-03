@@ -31,7 +31,6 @@ export async function buildVideoServer({ video, origin = 'cli', targetLabel = nu
 
   const server = await startAnnotatorServer({
     bundleDir,
-    staticDirs: [],
     onReady,
     mountRoutes(app, { safeResolve }) {
       app.use(createVideoApiRouter({ video, origin, targetLabel, state, voiceNotes, replies: session?.replies ?? null, resolveDecision: safeResolve }))

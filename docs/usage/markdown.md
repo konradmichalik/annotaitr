@@ -15,6 +15,8 @@ Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`) renders as formatted text. Confi
 
 Files above 2 MB are rejected. A real `.env` file is not supported, because it commonly holds secrets.
 
+Images with a relative path load from the reviewed file's directory and from the working directory. Only image files are served (`png`, `jpg`, `jpeg`, `gif`, `webp`, `avif`, `apng`, `bmp`, `ico`, `svg`), never anything in a dot-directory and never a path that resolves outside that directory, symbolic links included. An SVG opened on its own is sandboxed.
+
 ## Notes on part of an image
 
 Click an image in the preview and choose **Region**, then drag a box over the part you mean. The note you write next belongs to that box, which stays drawn on the image. `Esc` or a box that is too small cancels. An image can carry several region notes next to a note on the whole image. Dragging works with a mouse or touch only, a region note is reached by keyboard through its card in the panel.

@@ -30,7 +30,6 @@ export async function buildDocumentServer({ document, source = null, origin = 'c
 
   const server = await startAnnotatorServer({
     bundleDir,
-    staticDirs: [],
     onReady,
     mountRoutes(app, { safeResolve }) {
       app.use(createDocumentApiRouter({ document, source, origin, targetLabel, state, caches, voiceNotes, replies: session?.replies ?? null, resolveDecision: safeResolve }))
