@@ -1,4 +1,3 @@
-import { useRef, useEffect } from 'react'
 import { SanitizedHtml } from './SanitizedHtml.jsx'
 import { isWrapperTag, parseHtmlAttributes } from '../../utils/htmlWrappers.js'
 import { InlineMarkdown } from './InlineMarkdown.jsx'
