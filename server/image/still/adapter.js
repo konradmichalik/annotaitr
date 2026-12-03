@@ -46,7 +46,6 @@ export async function buildImageServer(options) {
 
   return startAnnotatorServer({
     bundleDir,
-    staticDirs: [],
     onReady,
     mountRoutes(app, { safeResolve }) {
       app.use(createApiRouter({

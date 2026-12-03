@@ -16,6 +16,7 @@ import { createSessionThreadsRouter } from '../core/session/threadsRoute.js'
 import { anchorThreads } from './anchorThreads.js'
 import { currentFiles } from './sessionDecision.js'
 import { createAttachmentsRouter, pruneAttachments } from './attachments.js'
+import { imageStatic } from './staticImages.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const DIST_DIR = join(__dirname, '..', '..', 'client', 'dist', 'markdown')
@@ -65,16 +66,16 @@ export async function buildMarkdownServer(options) {
 
   await pruneAttachments(Date.now())
 
-  // Serve static files from each annotated file's directory (relative images,
-  // etc.), plus cwd as a fallback for absolute-style paths. A changes
-  // walkthrough references no files, and its cwd is a source tree that may hold secrets.
+  // Serve relative images from each annotated file's directory, plus cwd as a
+  // fallback for absolute-style paths. A changes walkthrough references no
+  // files, and its cwd is a source tree that may hold secrets.
   const servedDirs = new Set(kind === 'changes' ? [] : filePaths.map(dirname))
   if (kind !== 'changes') { servedDirs.add(process.cwd()) }
 
   return startAnnotatorServer({
     bundleDir,
     htmlContent,
-    staticDirs: [...servedDirs],
+    staticHandlers: [...servedDirs].map(imageStatic),
     onReady,
     mountRoutes(app, { safeResolve }) {
       if (routes) { app.use(routes) }
