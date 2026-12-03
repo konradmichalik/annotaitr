@@ -1,5 +1,5 @@
 import { SettingsModal as SharedSettingsModal } from '../../../shared/components/SettingsModal.jsx'
-import { SettingRow, SegmentedControl } from '../../../shared/components/SettingsControls.jsx'
+import { SettingRow, SegmentedControl, Toggle } from '../../../shared/components/SettingsControls.jsx'
 
 const WIDTHS = [
   { value: 680, label: 'Narrow' },
@@ -31,6 +31,9 @@ function MarkdownSection({ settings, updateSetting }) {
       </SettingRow>
       <SettingRow id="setting-mode" label="Starting mode" description="What a new review opens in">
         <SegmentedControl id="setting-mode" options={MODES} value={settings.defaultMode} onChange={(v) => updateSetting('defaultMode', v)} />
+      </SettingRow>
+      <SettingRow id="setting-remote-images" label="Load remote images" description="Images on other hosts load without asking. Off, they wait until you allow them for the document">
+        <Toggle id="setting-remote-images" checked={settings.remoteImages} onChange={(v) => updateSetting('remoteImages', v)} />
       </SettingRow>
     </div>
   )

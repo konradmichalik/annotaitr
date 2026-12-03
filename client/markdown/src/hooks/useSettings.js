@@ -8,6 +8,8 @@ const DEFAULTS = {
   fontSize: 15,
   defaultMode: 'select',
   keepDrafts: true,
+  // Images on other hosts are fetched the moment they render, so they wait for the reviewer.
+  remoteImages: false,
   // The view a markdown file's card in a changes walkthrough opens in, until one is picked for it.
   changesView: 'diff',
 }

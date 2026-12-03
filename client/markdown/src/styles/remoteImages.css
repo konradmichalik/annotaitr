@@ -1,0 +1,29 @@
+/* Remote images held back: the notice above the content and the stand-in in the text */
+
+.remote-images-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+.remote-images-load {
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.remote-image-placeholder,
+img[data-remote-host]:not([src]) {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-control);
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}

@@ -44,6 +44,9 @@ import { useReviewShortcuts } from './hooks/useReviewShortcuts.js'
 import { useShiftHeld } from './hooks/useShiftHeld.js'
 import { useModeShortcuts } from './hooks/useModeShortcuts.js'
 import { SettingsModal } from './components/SettingsModal.jsx'
+import { RemoteImagesBar } from './components/RemoteImagesBar.jsx'
+import { RemoteImagesContext } from './components/Viewer/remoteImagesContext.js'
+import { useRemoteImages } from './hooks/useRemoteImages.js'
 import { getItem, setItem } from '../../shared/utils/storage.js'
 import { intentOf } from '../../shared/utils/intents.js'
 import { plural } from '../../shared/utils/decision.js'
@@ -137,6 +140,7 @@ export default function App() {
 
   // Derived state from active file
   const activeFile = files[activeFileIndex] || null
+  const remoteImages = useRemoteImages(activeFile?.path, settings.remoteImages)
   // Plain-text files (YAML, JSON, logs, ...) have no meaningful rendered view
   const isPlainTextFile = activeFile?.isPlainText || false
   const isChanges = activeFile?.kind === 'changes'
@@ -639,6 +643,7 @@ export default function App() {
             )}
           </>
         )}
+        <RemoteImagesContext.Provider value={remoteImages.context}>
         <div className={`viewer-wrapper canvas-surface${repoFilePath ? ' is-repo-file' : ''}`}>
           <CanvasTopbar
             shiftHeld={shiftHeld}
@@ -650,6 +655,7 @@ export default function App() {
             onUndo={handleUndo}
             canUndo={activeAnnState.history.length > 0}
           />
+          <RemoteImagesBar hosts={remoteImages.hosts} onAllow={remoteImages.allow} />
           {roundDiff && (
             <RoundDiffBar diff={roundDiff} active={effectiveViewMode === 'changes'} onToggle={(on) => setViewMode(on ? 'changes' : 'preview')} />
           )}
@@ -690,6 +696,7 @@ export default function App() {
           )}
           {repoFilePath && <RepoFileView key={repoFilePath} path={repoFilePath} onBack={backToChanges} />}
         </div>
+        </RemoteImagesContext.Provider>
         {!sidebarCollapsed && (
           <div
             className="panel-splitter"
