@@ -1,6 +1,6 @@
-import { execFile } from 'node:child_process'
 import { readdir } from 'node:fs/promises'
 import { relative, join } from 'node:path'
+import { git } from '../changes/git.js'
 
 const MAX_FILES = 5000
 const EXCLUDE_DIRS = new Set([
@@ -8,14 +8,9 @@ const EXCLUDE_DIRS = new Set([
   '__pycache__', '.next', '.cache', '.turbo', '.output'
 ])
 
-function gitListFiles(cwd) {
-  return new Promise((resolve, reject) => {
-    execFile('git', ['ls-files'], { cwd, maxBuffer: 10 * 1024 * 1024, timeout: 10_000 }, (err, stdout) => {
-      if (err) { return reject(err) }
-      const files = stdout.split('\n').filter(Boolean)
-      resolve(files.slice(0, MAX_FILES))
-    })
-  })
+async function gitListFiles(cwd) {
+  const stdout = await git(['ls-files'], { cwd })
+  return stdout.split('\n').filter(Boolean).slice(0, MAX_FILES)
 }
 
 async function fallbackListFiles(cwd) {
