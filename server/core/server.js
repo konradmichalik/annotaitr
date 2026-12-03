@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import express from 'express'
 import { config } from './config.js'
+import { pruneOutputFolders } from './outputFolders.js'
 
 const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]'])
 const WILDCARD_HOSTS = new Set(['0.0.0.0', '::'])
@@ -99,6 +100,8 @@ export async function startAnnotatorServer({ bundleDir, htmlContent = null, stat
     const distIndex = join(bundleDir, 'index.html')
     preloadedHtml = existsSync(distIndex) ? readFileSync(distIndex, 'utf-8') : null
   }
+
+  pruneOutputFolders(Date.now())
 
   const app = express()
   // No CORS: the client is always served from this same origin, and any
