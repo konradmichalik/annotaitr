@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react'
-import { sanitizeHTML } from '../../utils/sanitize.js'
+import { SanitizedHtml } from './SanitizedHtml.jsx'
 import { isWrapperTag, parseHtmlAttributes } from '../../utils/htmlWrappers.js'
 import { InlineMarkdown } from './InlineMarkdown.jsx'
 import { TableToolbar } from './TableToolbar.jsx'
@@ -65,13 +65,7 @@ function AlertIcon({ type }) {
 }
 
 function HtmlBlock({ block, noteClass }) {
-  const ref = useRef(null)
-  useEffect(() => {
-    if (ref.current) {
-      ref.current.innerHTML = sanitizeHTML(block.content)
-    }
-  }, [block.content])
-  return <div ref={ref} className={`block-html${noteClass}`} data-block-id={block.id} />
+  return <SanitizedHtml html={block.content} className={`block-html${noteClass}`} data-block-id={block.id} />
 }
 
 /**

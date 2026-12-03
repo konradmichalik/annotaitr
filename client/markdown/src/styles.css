@@ -2,6 +2,7 @@
 @import url('./styles/diff.css');
 @import url('./styles/changes.css');
 @import url('./styles/roundDiff.css');
+@import url('./styles/remoteImages.css');
 
 .app-main {
   display: flex;

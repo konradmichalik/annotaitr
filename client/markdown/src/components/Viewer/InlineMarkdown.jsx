@@ -1,5 +1,7 @@
-import { useContext } from 'react'
-import { sanitizeHTML } from '../../utils/sanitize.js'
+import { useContext, useEffect } from 'react'
+import { isRemoteImageSrc, remoteHost } from '../../utils/remoteImages.js'
+import { RemoteImagesContext } from './remoteImagesContext.js'
+import { SanitizedHtml } from './SanitizedHtml.jsx'
 import { matchInlineMath } from '../../utils/math.js'
 import { renderMath } from '../../utils/renderMath.js'
 import { FileRefsContext } from './fileRefsContext.js'
@@ -83,6 +85,16 @@ function isSafeImageSrc(src) {
   return SAFE_IMG_SCHEMES.test(stripped)
 }
 
+/** An image of the document. One on another host stays a placeholder until the reviewer allows it. */
+function InlineImage({ src, alt, className }) {
+  const { allowed, register } = useContext(RemoteImagesContext)
+  const held = isRemoteImageSrc(src) && !allowed
+  const host = held ? remoteHost(src) || 'unknown host' : null
+  useEffect(() => (held ? register(host) : undefined), [held, host, register])
+  if (!held) { return <img src={src} alt={alt} className={className} /> }
+  return <span className="remote-image-placeholder">{alt ? `${alt} · ` : ''}remote image blocked ({host})</span>
+}
+
 function handleAnchorClick(e, href) {
   if (!href.startsWith('#') || href.length === 1) { return }
   const viewerEl = e.target.closest('.viewer-container')
@@ -96,6 +108,7 @@ function handleAnchorClick(e, href) {
 
 export function InlineMarkdown({ text, onImageClick, annotatedImages, blockId }) {
   const fileRefs = useContext(FileRefsContext)
+  const remoteImages = useContext(RemoteImagesContext)
   const parts = []
   let remaining = text
   let key = 0
@@ -184,9 +197,9 @@ export function InlineMarkdown({ text, onImageClick, annotatedImages, blockId })
         remaining = remaining.slice(match[0].length)
         continue
       }
-      // Without a handler the image is only shown, as in the read-only changes view.
-      if (!onImageClick) {
-        parts.push(<img key={key++} src={imgSrc} alt={imgAlt} className="inline-image" />)
+      // Without a handler the image is only shown, as in the read-only changes view. A held-back one has no image to annotate.
+      if (!onImageClick || (isRemoteImageSrc(imgSrc) && !remoteImages.allowed)) {
+        parts.push(<InlineImage key={key++} src={imgSrc} alt={imgAlt} className="inline-image" />)
         remaining = remaining.slice(match[0].length)
         continue
       }
@@ -212,7 +225,7 @@ export function InlineMarkdown({ text, onImageClick, annotatedImages, blockId })
             }
           }}
         >
-          <img src={imgSrc} alt={imgAlt} className="inline-image annotatable-image" />
+          <InlineImage src={imgSrc} alt={imgAlt} className="inline-image annotatable-image" />
         </span>
       )
       remaining = remaining.slice(match[0].length)
@@ -240,7 +253,7 @@ export function InlineMarkdown({ text, onImageClick, annotatedImages, blockId })
       let linkContent
       if (badgeMatch) {
         linkContent = isSafeImageSrc(badgeMatch[2])
-          ? <img src={badgeMatch[2]} alt={badgeMatch[1]} className="inline-image" />
+          ? <InlineImage src={badgeMatch[2]} alt={badgeMatch[1]} className="inline-image" />
           : <>{badgeMatch[1] || ''}</>
       } else {
         // A button inside a link would be two controls in one.
@@ -277,7 +290,7 @@ export function InlineMarkdown({ text, onImageClick, annotatedImages, blockId })
       const tagName = match[1].toLowerCase()
       // Self-closing or void tags — render directly
       if (htmlTag.endsWith('/>') || ['img', 'br', 'hr', 'input', 'wbr'].includes(tagName)) {
-        parts.push(<span key={key++} dangerouslySetInnerHTML={{ __html: sanitizeHTML(htmlTag) }} />)
+        parts.push(<SanitizedHtml key={key++} as="span" html={htmlTag} />)
         remaining = remaining.slice(htmlTag.length)
         continue
       }
@@ -285,7 +298,7 @@ export function InlineMarkdown({ text, onImageClick, annotatedImages, blockId })
       const closeIdx = remaining.indexOf(`</${tagName}>`, htmlTag.length)
       if (closeIdx !== -1) {
         const fullTag = remaining.slice(0, closeIdx + tagName.length + 3)
-        parts.push(<span key={key++} dangerouslySetInnerHTML={{ __html: sanitizeHTML(fullTag) }} />)
+        parts.push(<SanitizedHtml key={key++} as="span" html={fullTag} />)
         remaining = remaining.slice(fullTag.length)
         continue
       }
