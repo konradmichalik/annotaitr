@@ -180,7 +180,8 @@ Older notes and session files that carry Change, Add or Question read as
 comments.
 
 The images the feedback points at are written to a fresh directory in the
-system temp directory (`annotaitr-XXXX`). Next to the annotated image, every
+system temp directory (`annotaitr-XXXX`), which the next start removes after 7
+days. Next to the annotated image, every
 note on the image gets a full-resolution crop of its area, named by its
 number (`crop-03.png`, `crop-03-05.png` for notes close together, page and
 frame crops start with the page or frame name). The note names it in a
