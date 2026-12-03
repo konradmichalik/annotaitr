@@ -31,6 +31,36 @@ describe('buildMarkdownServer', () => {
     expect(server.port).toBeGreaterThan(0)
   })
 
+  describe('annotations fileIndex', () => {
+    const post = (body) => fetch(`${server.url}/api/annotations`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    })
+
+    it.each(['__proto__', 'length', -1, 1.5, '0', null])('rejects %j on POST', async (fileIndex) => {
+      await writeFile(readablePath, '# Hello')
+      server = await buildMarkdownServer({ filePaths: [readablePath] })
+      const res = await post({ annotations: [{}], fileIndex })
+      expect(res.status).toBe(400)
+      expect(Object.prototype.annotations).toBeUndefined()
+    })
+
+    it.each(['__proto__', 'abc', '-1', '1.5'])('rejects %j on GET', async (fileIndex) => {
+      await writeFile(readablePath, '# Hello')
+      server = await buildMarkdownServer({ filePaths: [readablePath] })
+      const res = await fetch(`${server.url}/api/annotations?fileIndex=${fileIndex}`)
+      expect(res.status).toBe(400)
+    })
+
+    it('keeps accepting a valid index and the default', async () => {
+      await writeFile(readablePath, '# Hello')
+      server = await buildMarkdownServer({ filePaths: [readablePath] })
+      expect((await post({ annotations: [{}], fileIndex: 0 })).status).toBe(200)
+      expect((await post({ annotations: [{}] })).status).toBe(200)
+      expect((await fetch(`${server.url}/api/annotations?fileIndex=0`)).status).toBe(200)
+      expect((await fetch(`${server.url}/api/annotations`)).status).toBe(200)
+    })
+  })
+
   it('tells the client whether a file is a changes walkthrough', async () => {
     await writeFile(readablePath, '# Changes')
     server = await buildMarkdownServer({ filePaths: [readablePath], kind: 'changes' })

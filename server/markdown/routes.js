@@ -175,9 +175,14 @@ export function createApiRouter(filePaths, resolveDecision, origin = 'cli', stor
     }
   })
 
-  // Annotations: scoped by fileIndex query param (default 0)
+  // Annotations: scoped by fileIndex (default 0), which must be a non-negative integer.
+  const isFileIndex = (value) => Number.isInteger(value) && value >= 0
+  const badFileIndex = (res) => res.status(400).json(failure('fileIndex must be a non-negative integer'))
+
   router.get('/api/annotations', (req, res) => {
-    const fileIndex = parseInt(req.query.fileIndex, 10) || 0
+    const raw = req.query.fileIndex
+    const fileIndex = raw === undefined ? 0 : typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : NaN
+    if (!isFileIndex(fileIndex)) {return badFileIndex(res)}
     const store = stores[fileIndex]
     if (!store) {
       return res.json(success({ annotations: [], contentHash: null }))
@@ -190,6 +195,7 @@ export function createApiRouter(filePaths, resolveDecision, origin = 'cli', stor
 
   router.post('/api/annotations', (req, res) => {
     const { annotations, fileIndex = 0 } = req.body
+    if (!isFileIndex(fileIndex)) {return badFileIndex(res)}
     const store = stores[fileIndex]
     if (!store) {
       return res.json(success({ saved: false }))
