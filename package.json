@@ -3,6 +3,10 @@
   "version": "1.7.0",
   "description": "Browser-based image and Markdown annotator for AI-assisted review, with built-in web page capture",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/konradmichalik/annotaitr.git"
+  },
   "engines": {
     "node": ">=22.13"
   },

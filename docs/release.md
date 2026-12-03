@@ -47,12 +47,15 @@ The `.github/workflows/release.yml` workflow triggers on any tag push and:
 1. Validates the tag matches `X.Y.Z` format
 1. Creates a GitHub Release via `softprops/action-gh-release`
 1. Auto-generates release notes from merged PRs since the last tag
+1. Publishes `annotaitr` and `annotaitr-opencode` to npm with provenance, so npmjs.com shows that the tarball was built by this workflow. This needs the `repository` field in both `package.json` files to keep pointing at this repository
 
 ### 6. Verify
 
 ```bash
 gh release view X.Y.Z
 ```
+
+Both packages on npmjs.com show a provenance badge once the publish job has run.
 
 ## Checklist
 

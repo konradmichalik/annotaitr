@@ -4,6 +4,11 @@
   "description": "OpenCode plugin for interactive markdown annotation",
   "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/konradmichalik/annotaitr.git",
+    "directory": "apps/opencode"
+  },
   "main": "dist/index.js",
   "files": [
     "dist",
