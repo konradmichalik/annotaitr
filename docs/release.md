@@ -47,7 +47,7 @@ The `.github/workflows/release.yml` workflow triggers on any tag push and:
 1. Validates the tag matches `X.Y.Z` format
 1. Creates a GitHub Release via `softprops/action-gh-release`
 1. Auto-generates release notes from merged PRs since the last tag
-1. Publishes `annotaitr` and `annotaitr-opencode` to npm with provenance, so npmjs.com shows that the tarball was built by this workflow. This needs the `repository` field in both `package.json` files to keep pointing at this repository
+1. Publishes `annotaitr` and `annotaitr-opencode` to npm with provenance through npm trusted publishing, so npmjs.com shows that the tarball was built by this workflow and no npm token is stored in the repository. This needs the `repository` field in both `package.json` files to keep pointing at this repository
 
 ### 6. Verify
 
@@ -56,6 +56,10 @@ gh release view X.Y.Z
 ```
 
 Both packages on npmjs.com show a provenance badge once the publish job has run.
+
+### npm trusted publisher (one time per package)
+
+On npmjs.com, open each package (`annotaitr`, `annotaitr-opencode`), go to Settings, Trusted publisher, GitHub Actions and enter user `konradmichalik`, repository `annotaitr` and workflow filename `release.yml`. Under allowed actions, enable `npm publish`, since the workflow publishes directly. The publish job needs npm 11.5.1 or newer and Node 22.14 or newer, which is why it runs on Node 24.
 
 ## Checklist
 

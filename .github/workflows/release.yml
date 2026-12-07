@@ -20,7 +20,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
       - name: Install dependencies
@@ -31,8 +31,6 @@ jobs:
 
       - name: Publish annotaitr to npm
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Install opencode plugin dependencies
         run: npm ci
@@ -45,5 +43,3 @@ jobs:
       - name: Publish annotaitr-opencode to npm
         run: npm publish --provenance --access public
         working-directory: apps/opencode
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
