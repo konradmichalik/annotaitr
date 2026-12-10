@@ -15,6 +15,7 @@ describe('symbolLabel', () => {
     expect(symbolLabel({ ...base, change: 'modified', signature: true }).text).toBe('method key in Cache, signature')
     expect(symbolLabel({ ...base, change: 'modified' }).text).toBe('method key in Cache')
     expect(symbolLabel({ ...base, change: 'cosmetic' }).text).toBe('method key in Cache, formatting only')
+    expect(symbolLabel({ ...base, change: 'comments' }).text).toBe('method key in Cache, comments only')
   })
 
   it('names both sides of a rename and a move', () => {

@@ -85,6 +85,28 @@ function tokens(node, skip = null, out = []) {
   return out
 }
 
+/**
+ * The code of a node as a tree, comments left out and the subtree with id
+ * `skip` too. Unlike the token list it changes when only the structure does: a
+ * statement dedented out of a Python block, or `return x` split by a line break
+ * into `return` and `x`.
+ */
+function structure(node, skip = null) {
+  if (node.id === skip || node.type.includes('comment')) { return '' }
+  if (node.childCount === 0) { return node.text }
+  return `(${node.type} ${node.children.map((child) => structure(child, skip)).filter(Boolean).join(' ')})`
+}
+
+/** The comments inside a node, whitespace collapsed, so a changed comment is told from a reflowed one. */
+function commentsOf(node, out = []) {
+  if (node.type.includes('comment')) {
+    out.push(node.text.replace(/\s+/g, ' ').trim())
+  } else {
+    for (const child of node.children) { commentsOf(child, out) }
+  }
+  return out
+}
+
 function declarationOf(node, spec) {
   if (spec.declarations[node.type]) {
     return { kind: spec.declarations[node.type], nameNode: node.childForFieldName('name'), bodyNode: node.childForFieldName('body') }
@@ -114,14 +136,14 @@ function symbolOf(node, spec, parent, declaration) {
     container,
     start: node.startPosition.row + 1,
     end: node.endPosition.row + 1,
-    header: tokens(node, bodyNode?.id ?? null).join(' ')
+    header: structure(node, bodyNode?.id ?? null)
   }
   if (!container) {
-    const bodyTokens = bodyNode ? tokens(bodyNode) : []
-    symbol.body = bodyTokens.join(' ')
-    symbol.bodyLength = bodyTokens.length
+    symbol.body = bodyNode ? structure(bodyNode) : ''
+    symbol.bodyLength = bodyNode ? tokens(bodyNode).length : 0
     symbol.raw = node.text
-    symbol.shape = tokens(node, nameNode.id).join(' ')
+    symbol.comments = commentsOf(node).join('\n')
+    symbol.shape = structure(node, nameNode.id)
   }
   return symbol
 }
@@ -181,7 +203,7 @@ function changedMembers(oldSymbols, newSymbols) {
     } else if (symbol.header !== old.header || symbol.body !== old.body) {
       changes.push({ change: item('modified', symbol, 'new', { signature: symbol.header !== old.header }) })
     } else if (symbol.raw !== old.raw) {
-      changes.push({ change: item('cosmetic', symbol, 'new') })
+      changes.push({ change: item(symbol.comments === old.comments ? 'cosmetic' : 'comments', symbol, 'new') })
     }
   }
   const removed = oldSymbols.filter((s) => !after.has(s.key))

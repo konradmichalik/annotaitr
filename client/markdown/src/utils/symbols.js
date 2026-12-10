@@ -23,6 +23,10 @@ export function symbolLabel(item) {
       const text = `${base} moved from ${place(item.from.parent)} to ${place(item.parent)}`
       return { sign: '→', text, label: text }
     }
+    case 'comments': {
+      const text = `${base}${where(item.parent)}, comments only`
+      return { sign: '\u2248', text, label: text }
+    }
     default: {
       const text = `${base}${where(item.parent)}, formatting only`
       return { sign: '≈', text, label: text }

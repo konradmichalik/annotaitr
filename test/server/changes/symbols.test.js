@@ -49,9 +49,24 @@ describe('symbolChanges', () => {
     expect(items[0]).toMatchObject({ change: 'modified', name: 'f', signature: true })
   })
 
-  parsing('calls a reformatted or commented symbol cosmetic, not modified', async () => {
-    const items = await changes('a.js', 'function f(a) { return a + 1 }\n', 'function f(a) {\n  // why\n  return a + 1\n}\n')
+  parsing('calls a reformatted symbol cosmetic, not modified', async () => {
+    const items = await changes('a.js', 'function f(a) { return a + 1 }\n', 'function f(a) {\n  return a + 1\n}\n')
     expect(brief(items)).toEqual([['cosmetic', 'function', 'f']])
+  })
+
+  parsing('calls a symbol whose comment changed comments, not cosmetic', async () => {
+    const before = 'function f(a) {\n  // keep the cache\n  return a\n}\n'
+    expect(brief(await changes('a.js', before, before.replace('keep', 'drop')))).toEqual([['comments', 'function', 'f']])
+    expect(brief(await changes('a.js', 'function f(a) { return a }\n', 'function f(a) {\n  // why\n  return a\n}\n'))).toEqual([['comments', 'function', 'f']])
+  })
+
+  parsing('does not call a change cosmetic when only the structure differs', async () => {
+    const python = await changes('a.py',
+      'def f(x):\n    if x:\n        a()\n        b()\n    return 1\n',
+      'def f(x):\n    if x:\n        a()\n    b()\n    return 1\n')
+    expect(brief(python)).toEqual([['modified', 'function', 'f']])
+    const asi = await changes('a.js', 'function f(x) {\n  return x\n}\n', 'function f(x) {\n  return\n  x\n}\n')
+    expect(brief(asi)).toEqual([['modified', 'function', 'f']])
   })
 
   parsing('lists a removed function by its old line', async () => {
