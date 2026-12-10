@@ -60,14 +60,15 @@ function wholeFileOf(path, read) {
   return { open, loading: open && Boolean(entry?.loading), diff: entry?.diff ?? null, error: open ? entry?.error ?? null : null }
 }
 
-function WholeFile({ whole }) {
+function WholeFile({ whole, path }) {
+  const lines = useMemo(() => (whole.diff === null ? [] : parseDiffLines(whole.diff)), [whole.diff])
   if (whole.error || whole.loading) {
     return <p className="change-whole-note" role="status">{whole.error ?? 'Loading the whole file…'}</p>
   }
   return (
     <div className="change-whole">
       <p className="change-whole-note">Whole file, to read. Notes go on the hunks: turn Whole file off to see them again.</p>
-      <pre className="block-code block-diff"><code><DiffCode lines={parseDiffLines(whole.diff)} /></code></pre>
+      <pre className="block-code block-diff"><code><DiffCode lines={lines} path={path} /></code></pre>
     </div>
   )
 }
@@ -132,7 +133,7 @@ function FileCard({ file, agent, collapsed, reviewed, onToggle, onReview, read, 
         <FileBody blocks={file.blocks} agent={agent} blockProps={{ ...blockProps, inChangeCard: true }} />
         {status && <p className="change-whole-note change-read-status" role="status">{status}</p>}
         {entries && <RenderedView entries={entries} view={view} hidden={!reading} noted={noted} blockProps={blockProps} />}
-        {whole.open && !reading && <WholeFile whole={whole} />}
+        {whole.open && !reading && <WholeFile whole={whole} path={file.path} />}
       </div>
     </section>
   )

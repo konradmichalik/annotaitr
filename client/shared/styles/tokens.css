@@ -52,10 +52,16 @@
   /* Diff lines. Added and removed also differ by their sign and line number column. */
   --diff-add: #eaf6ee;
   --diff-add-gutter: #d7eedf;
+  --diff-add-word: #bfe5cb;
   --diff-add-text: #1a6a35;
   --diff-del: #fcecec;
   --diff-del-gutter: #f6d6d6;
+  --diff-del-word: #f0bcbc;
   --diff-del-text: #a32626;
+  --syntax-keyword: #6a3fb5;
+  --syntax-type: #00727a;
+  --syntax-string: #2f6b1f;
+  --syntax-comment: #6b7280;
 
   /* Search hits in the reviewed text */
   --search-hit: #ffe48a;
@@ -114,10 +120,16 @@
   --intent-question-label: #8fd0f5;
   --diff-add: #12261a;
   --diff-add-gutter: #183420;
+  --diff-add-word: #1f4a2b;
   --diff-add-text: #7fd39a;
   --diff-del: #2a1416;
   --diff-del-gutter: #3a1a1d;
+  --diff-del-word: #5a2328;
   --diff-del-text: #ff9a9a;
+  --syntax-keyword: #c4a5ff;
+  --syntax-type: #6fd6dc;
+  --syntax-string: #9fd88a;
+  --syntax-comment: #8b93a1;
   --search-hit: #5c4a12;
   --search-hit-active: #8a5a00;
   --elev-1: 0 1px 2px rgb(0 0 0 / 40%);

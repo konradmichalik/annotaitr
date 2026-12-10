@@ -126,3 +126,39 @@
   background: var(--surface-sunken);
   color: var(--ink-muted);
 }
+
+/* Muted syntax colours and the words that changed inside a paired line. The sign column and the filled gutter still tell added from removed. */
+.block-diff .syntax-keyword {
+  color: var(--syntax-keyword);
+}
+
+.block-diff .syntax-type {
+  color: var(--syntax-type);
+}
+
+.block-diff .syntax-string {
+  color: var(--syntax-string);
+}
+
+.block-diff .syntax-comment {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+
+.diff-word-add {
+  background: var(--diff-add-word);
+}
+
+.diff-word-del {
+  background: var(--diff-del-word);
+}
+
+/* The place a hunk sits in, named by git after the line range, is what the reviewer scans for */
+.diff-hunk-range {
+  color: var(--ink-muted);
+}
+
+.diff-hunk-context {
+  color: var(--ink);
+  font-weight: 600;
+}
