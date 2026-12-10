@@ -7,6 +7,7 @@ const place = (parent) => parent ?? 'top level'
  */
 export function symbolLabel(item) {
   const base = `${item.kind} ${item.name}`
+  const edited = item.edited ? ', edited' : ''
   const members = item.members ? `, ${item.members} ${item.members === 1 ? 'member' : 'members'}` : ''
   switch (item.change) {
     case 'added': return { sign: '+', text: `${base}${where(item.parent)}${members}`, label: `Added ${base}${where(item.parent)}${members}` }
@@ -16,11 +17,11 @@ export function symbolLabel(item) {
       return { sign: '±', text, label: `Changed ${text}` }
     }
     case 'renamed': {
-      const text = `${item.kind} ${item.from.name} renamed to ${item.name}${where(item.parent)}`
+      const text = `${item.kind} ${item.from.name} renamed to ${item.name}${where(item.parent)}${edited}`
       return { sign: '→', text, label: text }
     }
     case 'moved': {
-      const text = `${base} moved from ${place(item.from.parent)} to ${place(item.parent)}`
+      const text = `${base} moved from ${place(item.from.parent)} to ${place(item.parent)}${edited}`
       return { sign: '→', text, label: text }
     }
     case 'comments': {

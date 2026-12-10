@@ -38,6 +38,8 @@ const EXTENSIONS = {
 
 const VALUE_FUNCTIONS = new Set(['arrow_function', 'function_expression', 'function'])
 const MAX_ITEMS = 40
+// Once this much time has gone, the files not yet parsed get no symbol row, so a big change never holds the page back.
+const BUDGET_MS = 3000
 // A body of fewer tokens matches by accident: `{ return null }` in two places is no rename.
 const MIN_BODY_TOKENS = 8
 
@@ -144,6 +146,7 @@ function symbolOf(node, spec, parent, declaration) {
     symbol.raw = node.text
     symbol.comments = commentsOf(node).join('\n')
     symbol.shape = structure(node, nameNode.id)
+    symbol.shapeTokens = tokens(node, nameNode.id)
   }
   return symbol
 }
@@ -226,6 +229,57 @@ function pairMoves(added, removed) {
   return pairs
 }
 
+// Beyond this many candidate pairs the similarity pass is skipped: a change that large has no use for it.
+const MAX_SIMILARITY_PAIRS = 2500
+// Two bodies that share less than this of their tokens are two symbols, not one edited.
+const MIN_SIMILARITY = 0.6
+
+function countTokens(list) {
+  const counts = new Map()
+  for (const token of list) { counts.set(token, (counts.get(token) ?? 0) + 1) }
+  return counts
+}
+
+/** How much of two token lists they share, from 0 to 1: the overlap over the union, counting repeats. */
+function similarity(a, b) {
+  let shared = 0
+  let total = 0
+  for (const token of new Set([...a.keys(), ...b.keys()])) {
+    shared += Math.min(a.get(token) ?? 0, b.get(token) ?? 0)
+    total += Math.max(a.get(token) ?? 0, b.get(token) ?? 0)
+  }
+  return total === 0 ? 0 : shared / total
+}
+
+/**
+ * Of the symbols left unpaired, a removed and an added one of the same kind
+ * with mostly the same code are one symbol moved or renamed and edited. They
+ * also need the same name (moved) or the same container (renamed), so two
+ * unrelated methods that look alike stay apart. Best matches first.
+ */
+function pairEdited(added, removed) {
+  const from = removed.filter((s) => !s.container && s.bodyLength >= MIN_BODY_TOKENS)
+  const to = added.filter((s) => !s.container && s.bodyLength >= MIN_BODY_TOKENS)
+  if (from.length * to.length > MAX_SIMILARITY_PAIRS) { return [] }
+  const counts = new Map([...from, ...to].map((s) => [s, countTokens(s.shapeTokens)]))
+  const candidates = []
+  for (const target of to) {
+    for (const source of from) {
+      if (source.kind !== target.kind || (source.name !== target.name && source.parent !== target.parent)) { continue }
+      const score = similarity(counts.get(source), counts.get(target))
+      if (score >= MIN_SIMILARITY) { candidates.push({ from: source, to: target, score }) }
+    }
+  }
+  const usedFrom = new Set()
+  const usedTo = new Set()
+  return candidates.sort((a, b) => b.score - a.score).filter((pair) => {
+    if (usedFrom.has(pair.from) || usedTo.has(pair.to)) { return false }
+    usedFrom.add(pair.from)
+    usedTo.add(pair.to)
+    return true
+  }).map(({ from: source, to: target }) => ({ from: source, to: target, edited: true }))
+}
+
 /** Members of an added or removed container are counted on it instead of listed one by one. */
 function collapse(symbols) {
   const containers = symbols.filter((s) => s.container)
@@ -245,12 +299,15 @@ export async function symbolChanges({ oldText, newText, path }) {
   const [oldSymbols, newSymbols] = [await symbolsOf(oldText, language), await symbolsOf(newText, language)]
   if (!oldSymbols || !newSymbols) { return null }
   const { changes, added, removed } = changedMembers(oldSymbols, newSymbols)
-  const pairs = pairMoves(added, removed)
+  const exact = pairMoves(added, removed)
+  const exactTo = new Set(exact.map((p) => p.to))
+  const exactFrom = new Set(exact.map((p) => p.from))
+  const pairs = [...exact, ...pairEdited(added.filter((s) => !exactTo.has(s)), removed.filter((s) => !exactFrom.has(s)))]
   const movedTo = new Set(pairs.map((p) => p.to))
   const movedFrom = new Set(pairs.map((p) => p.from))
   const items = [
     ...changes.filter((c) => c.change).map((c) => c.change),
-    ...pairs.map(({ from, to }) => item(from.name === to.name ? 'moved' : 'renamed', to, 'new', { from: { name: from.name, parent: from.parent } })),
+    ...pairs.map(({ from, to, edited }) => item(from.name === to.name ? 'moved' : 'renamed', to, 'new', { from: { name: from.name, parent: from.parent }, ...(edited ? { edited: true } : {}) })),
     ...collapse(added.filter((s) => !movedTo.has(s))).map(({ symbol, members }) => item('added', symbol, 'new', members > 0 ? { members } : {}))
   ].sort((a, b) => a.line - b.line)
   const gone = collapse(removed.filter((s) => !movedFrom.has(s))).map(({ symbol, members }) => item('removed', symbol, 'old', members > 0 ? { members } : {}))
@@ -261,13 +318,17 @@ export async function symbolChanges({ oldText, newText, path }) {
 /**
  * The symbol changes of every file of a walkthrough whose hunks are shown, by
  * path. `available` is false when the parser is not installed, so the page can
- * leave the feature out without an error.
+ * leave the feature out without an error. After `budgetMs` the remaining files
+ * are skipped, counted in `skipped`; a parse that has begun is not interrupted.
  */
-export async function collectSymbols(root, mergeBase, files) {
-  if (!await loadRuntime()) { return { available: false, files: {} } }
+export async function collectSymbols(root, mergeBase, files, { budgetMs = BUDGET_MS, clock = () => performance.now() } = {}) {
+  if (!await loadRuntime()) { return { available: false, files: {}, skipped: 0 } }
   const result = {}
+  const started = clock()
+  let skipped = 0
   for (const file of files) {
     if (file.omitted || !symbolLanguage(file.path)) { continue }
+    if (clock() - started > budgetMs) { skipped += 1; continue }
     try {
       const oldText = file.status === 'A' ? '' : await readBaseText(root, mergeBase, file.from ?? file.path)
       const newText = file.status === 'D' ? '' : await readWorkingText(root, file.path)
@@ -278,5 +339,5 @@ export async function collectSymbols(root, mergeBase, files) {
       // One file that does not parse must not take the others with it.
     }
   }
-  return { available: true, files: result }
+  return { available: true, files: result, skipped }
 }

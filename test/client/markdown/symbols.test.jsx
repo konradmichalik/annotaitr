@@ -18,6 +18,11 @@ describe('symbolLabel', () => {
     expect(symbolLabel({ ...base, change: 'comments' }).text).toBe('method key in Cache, comments only')
   })
 
+  it('says when a renamed or moved symbol was edited as well', () => {
+    expect(symbolLabel({ ...base, change: 'moved', edited: true, from: { name: 'key', parent: 'Old' } }).text).toBe('method key moved from Old to Cache, edited')
+    expect(symbolLabel({ ...base, change: 'renamed', edited: true, from: { name: 'old', parent: 'Cache' } }).text).toBe('method old renamed to key in Cache, edited')
+  })
+
   it('names both sides of a rename and a move', () => {
     expect(symbolLabel({ ...base, kind: 'function', parent: null, name: 'b', change: 'renamed', from: { name: 'a', parent: null } }).text).toBe('function a renamed to b')
     expect(symbolLabel({ ...base, change: 'moved', from: { name: 'key', parent: null } }).text).toBe('method key moved from top level to Cache')

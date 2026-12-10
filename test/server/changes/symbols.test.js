@@ -91,6 +91,27 @@ describe('symbolChanges', () => {
     expect(brief(items).sort()).toEqual([['added', 'function', 'b'], ['removed', 'function', 'a']])
   })
 
+  parsing('pairs a method that moved and was edited, and marks it edited', async () => {
+    const body = '{ const total = a + b; return total * 2 + a }'
+    const edited = '{ const total = a + b; return total * 3 + a }'
+    const items = await changes('a.js', `class A { calc(a, b) ${body} }\nclass B {}\n`, `class A {}\nclass B { calc(a, b) ${edited} }\n`)
+    expect(items).toEqual([expect.objectContaining({ change: 'moved', name: 'calc', parent: 'B', edited: true, from: { name: 'calc', parent: 'A' } })])
+  })
+
+  parsing('pairs a function that was renamed and edited', async () => {
+    const items = await changes('a.js',
+      'function oldName(a, b) { const total = a + b; return total * 2 + a }\n',
+      'function newName(a, b) { const total = a + b; return total * 3 + a }\n')
+    expect(items).toEqual([expect.objectContaining({ change: 'renamed', name: 'newName', edited: true, from: { name: 'oldName', parent: null } })])
+  })
+
+  parsing('keeps two unrelated symbols apart even when the name matches', async () => {
+    const items = await changes('a.js',
+      'class A { render(a) { return a.items.map((x) => x.id).join(",") } }\nclass B {}\n',
+      'class A {}\nclass B { render(view) { view.mount(document.body); view.focus(); return view.root } }\n')
+    expect(brief(items).sort()).toEqual([['added', 'method', 'B.render'], ['removed', 'method', 'A.render']])
+  })
+
   parsing('counts the members of a new class instead of listing them', async () => {
     const items = await changes('A.php', '<?php\n', '<?php\nclass A {\n  public function one() {}\n  public function two() {}\n}\n')
     expect(items).toEqual([expect.objectContaining({ change: 'added', kind: 'class', name: 'A', members: 2 })])
@@ -122,6 +143,29 @@ describe('symbolChanges', () => {
 describe('collectSymbols', () => {
   const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }
   const run = (dir, ...args) => execFileSync('git', args, { cwd: dir, env, encoding: 'utf8' })
+
+  parsing('skips the files after the time budget and counts them', async () => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'annotaitr-budget-')))
+    try {
+      run(dir, 'init', '-q', '-b', 'main')
+      await writeFile(join(dir, 'a.js'), 'function a() { return 1 }\n')
+      await writeFile(join(dir, 'b.js'), 'function b() { return 1 }\n')
+      run(dir, 'add', '.')
+      run(dir, 'commit', '-q', '-m', 'init')
+      await writeFile(join(dir, 'a.js'), 'function a() { return 2 }\n')
+      await writeFile(join(dir, 'b.js'), 'function b() { return 2 }\n')
+      const mergeBase = run(dir, 'rev-parse', 'HEAD').trim()
+      const files = await collectChanges(dir, mergeBase)
+      let now = 0
+      const clock = () => { now += 100; return now }
+      const result = await collectSymbols(dir, mergeBase, files, { budgetMs: 150, clock })
+      expect(Object.keys(result.files)).toEqual(['a.js'])
+      expect(result.skipped).toBe(1)
+      expect((await collectSymbols(dir, mergeBase, files)).skipped).toBe(0)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 
   parsing('reads the old version from the merge base and the new one from the working tree', async () => {
     const dir = await realpath(await mkdtemp(join(tmpdir(), 'annotaitr-symbols-')))
