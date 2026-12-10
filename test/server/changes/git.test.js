@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, writeFile, rm, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, writeFile, rm, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { changeState, collectChanges, compareInfo, fullFileDiff, gitPath, listCommits, repoRoot, resolveBase } from '../../../server/changes/git.js'
@@ -153,5 +153,94 @@ describe('changes git layer', () => {
 
   it('places the walkthrough inside the git directory', async () => {
     expect(await gitPath(dir, 'annotaitr')).toBe(join(dir, '.git', 'annotaitr'))
+  })
+})
+
+describe('generated files', () => {
+  let dir
+
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'annotaitr-generated-')))
+    run(dir, 'init', '-q', '-b', 'main')
+    await writeFile(join(dir, '.gitattributes'), 'dist/** linguist-generated\nkeep.js linguist-generated=false\n')
+    await mkdir(join(dir, 'dist'))
+    await writeFile(join(dir, 'dist/bundle.js'), 'a\n')
+    await writeFile(join(dir, 'keep.js'), 'a\n')
+    await writeFile(join(dir, 'src.js'), 'a\n')
+    run(dir, 'add', '.')
+    run(dir, 'commit', '-q', '-m', 'init')
+    await writeFile(join(dir, 'dist/bundle.js'), 'b\n')
+    await writeFile(join(dir, 'keep.js'), 'b\n')
+    await writeFile(join(dir, 'src.js'), 'b\n')
+  })
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('names a file marked linguist-generated instead of showing its hunks', async () => {
+    const files = await collectChanges(dir, run(dir, 'rev-parse', 'HEAD').trim())
+    const byPath = Object.fromEntries(files.map((f) => [f.path, f]))
+    expect(byPath['dist/bundle.js']).toMatchObject({ omitted: 'generated file', diff: null, added: 1, removed: 1 })
+    expect(byPath['keep.js'].omitted).toBeNull()
+    expect(byPath['src.js'].omitted).toBeNull()
+  })
+})
+
+describe('renamed files', () => {
+  let dir
+  const body = (name) => Array.from({ length: 12 }, (_, i) => `${name} line ${i}\n`).join('')
+
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'annotaitr-renamed-')))
+    run(dir, 'init', '-q', '-b', 'main')
+    for (const name of ['staged-pure', 'staged-edit', 'plain-pure', 'plain-edit', 'plain-stays']) {
+      await writeFile(join(dir, `${name}.txt`), body(name))
+    }
+    run(dir, 'add', '.')
+    run(dir, 'commit', '-q', '-m', 'init')
+    run(dir, 'mv', 'staged-pure.txt', 'moved-staged-pure.txt')
+    run(dir, 'mv', 'staged-edit.txt', 'moved-staged-edit.txt')
+    await writeFile(join(dir, 'moved-staged-edit.txt'), body('staged-edit').replace('line 3', 'line THREE'))
+    await rename(join(dir, 'plain-pure.txt'), join(dir, 'moved-plain-pure.txt'))
+    await rename(join(dir, 'plain-edit.txt'), join(dir, 'moved-plain-edit.txt'))
+    await writeFile(join(dir, 'moved-plain-edit.txt'), body('plain-edit').replace('line 3', 'line THREE'))
+  })
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  const collect = async () => Object.fromEntries((await collectChanges(dir, run(dir, 'rev-parse', 'HEAD').trim())).map((f) => [f.path, f]))
+
+  it('reads a staged rename as one renamed file, without hunks when the content is the same', async () => {
+    const files = await collect()
+    expect(files['moved-staged-pure.txt']).toMatchObject({ status: 'R', from: 'staged-pure.txt', added: 0, removed: 0, diff: null, omitted: 'content unchanged' })
+    expect(files).not.toHaveProperty(['staged-pure.txt'])
+  })
+
+  it('shows the hunks of a staged rename that was edited', async () => {
+    const file = (await collect())['moved-staged-edit.txt']
+    expect(file).toMatchObject({ status: 'R', from: 'staged-edit.txt', added: 1, removed: 1, omitted: null })
+    expect(file.diff).toContain('+staged-edit line THREE')
+  })
+
+  it('pairs a move that was not staged when the content is identical', async () => {
+    const files = await collect()
+    expect(files['moved-plain-pure.txt']).toMatchObject({ status: 'R', from: 'plain-pure.txt', omitted: 'content unchanged' })
+    expect(files).not.toHaveProperty(['plain-pure.txt'])
+  })
+
+  it('leaves an unstaged move that was edited as a deletion and an addition', async () => {
+    const files = await collect()
+    expect(files['plain-edit.txt']).toMatchObject({ status: 'D' })
+    expect(files['moved-plain-edit.txt']).toMatchObject({ status: 'A', untracked: true })
+  })
+
+  it('reads the whole file of a renamed one that was edited', async () => {
+    const file = (await collect())['moved-staged-edit.txt']
+    const diff = await fullFileDiff(dir, run(dir, 'rev-parse', 'HEAD').trim(), file)
+    expect(diff).toContain('+staged-edit line THREE')
+    expect(diff).toContain(' staged-edit line 11')
   })
 })

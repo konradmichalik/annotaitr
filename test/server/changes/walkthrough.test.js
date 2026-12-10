@@ -225,3 +225,20 @@ describe('hunk lines', () => {
     expect(md).toContain('`package-lock.json:1`')
   })
 })
+
+describe('renamed files', () => {
+  const compared = { branch: 'feature/x', base: 'main', mergeBase: '3e1f0a7aa', uncommitted: false }
+
+  it('names the old path in the heading', () => {
+    const files = [{ path: 'src/New.js', from: 'src/Old.js', status: 'R', added: 0, removed: 0, diff: null, omitted: 'content unchanged' }]
+    const md = buildWalkthrough({ explanation: { files: { 'src/New.js': 'Moved.' } }, compared, files })
+    expect(md).toContain('## `src/New.js` (renamed from `src/Old.js`)')
+    expect(md).toContain('+0 −0, not shown: content unchanged.')
+  })
+
+  it('shows the hunks of an edited rename under the new path', () => {
+    const files = [{ path: 'src/New.js', from: 'src/Old.js', status: 'R', added: 1, removed: 1, diff: '@@ -1 +1 @@\n-a\n+b\n' }]
+    const md = buildWalkthrough({ explanation: {}, compared, files })
+    expect(md).toContain('````diff src/New.js\n@@ -1 +1 @@')
+  })
+})

@@ -13,9 +13,9 @@ export function countFocus(files) {
   return files.filter((f) => f.attention === 'high').length
 }
 
-export const STATUS_LABEL = { A: 'Added', M: 'Modified', D: 'Deleted' }
+export const STATUS_LABEL = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed' }
 
-const STATUS_SUFFIX = /\s+\((new file|deleted)\)$/
+const STATUS_SUFFIX = /\s+\((new file|deleted|renamed from `(.+)`)\)$/
 const OMITTED = /^\+(\d+) −(\d+), not shown: (.+)\.$/
 const NOT_EXPLAINED = 'The agent did not mention this change.'
 const FOCUS_MARKER = /^\*\*Check closely:\*\* (.+)$/
@@ -35,7 +35,8 @@ export function isDiffBlock(block) {
 
 function fileEntry(heading, allBlocks) {
   const { attention, focusWhy, focusBlock, rest: blocks } = readFocus(allBlocks)
-  const suffix = heading.content.match(STATUS_SUFFIX)?.[1]
+  const suffixMatch = heading.content.match(STATUS_SUFFIX)
+  const suffix = suffixMatch?.[1]
   // What the walkthrough itself wrote sits at the top level, anything quoted is the agent's text.
   const own = blocks.filter((b) => !b.parentId)
   const omittedLine = own.find((b) => b.type === 'paragraph' && OMITTED.test(b.content.trim()))
@@ -49,7 +50,8 @@ function fileEntry(heading, allBlocks) {
   return {
     // The walkthrough writes the path as inline code, so markdown in a file name stays literal.
     path: heading.content.replace(STATUS_SUFFIX, '').replace(/^`(.*)`$/, '$1'),
-    status: suffix === 'new file' ? 'A' : suffix === 'deleted' ? 'D' : 'M',
+    status: suffix === 'new file' ? 'A' : suffix === 'deleted' ? 'D' : suffix?.startsWith('renamed') ? 'R' : 'M',
+    from: suffixMatch?.[2] ?? null,
     heading,
     blocks,
     attention,

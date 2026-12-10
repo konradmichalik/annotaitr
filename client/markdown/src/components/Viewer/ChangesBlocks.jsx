@@ -108,6 +108,7 @@ function FileCard({ file, agent, collapsed, reviewed, onToggle, onReview, read, 
           <span className="change-file-status" aria-hidden="true" title={STATUS_LABEL[file.status]}>{file.status}</span>
           <span className="visually-hidden">{STATUS_LABEL[file.status]}: </span>
           <span className="change-file-path">{file.path}</span>
+          {file.from && <span className="change-file-from">renamed from {file.from}</span>}
         </button>
         {file.attention === 'high' && <span className="change-flag" role="img" aria-label="Check closely" title="Check closely"><FlagIcon size={15} /></span>}
         <DiffCounts className="change-file-counts" added={file.added} removed={file.removed} />

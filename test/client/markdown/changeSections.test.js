@@ -176,3 +176,24 @@ describe('groupChangeSections with a file before the first group', () => {
     expect(groups[0].files.map((f) => f.path)).toEqual(['a.js'])
   })
 })
+
+describe('a renamed file', () => {
+  const sections = (extra) => groupChangeSections(parseMarkdownToBlocks([
+    '# T', '', 'Why.', '',
+    '## `src/New.js` (renamed from `src/Old.js`)', '', 'Moved.', '', ...extra
+  ].join('\n')))
+
+  it('reads the status R and the old path from the heading', () => {
+    const [file] = sections(['+0 −0, not shown: content unchanged.']).files
+    expect(file).toMatchObject({ path: 'src/New.js', status: 'R', from: 'src/Old.js', added: 0, removed: 0, hasDiff: false })
+  })
+
+  it('counts the hunks of an edited rename', () => {
+    const [file] = sections(['````diff src/New.js', '@@ -1 +1 @@', '-a', '+b', '````']).files
+    expect(file).toMatchObject({ status: 'R', from: 'src/Old.js', added: 1, removed: 1, hasDiff: true })
+  })
+
+  it('leaves from empty for other files', () => {
+    expect(groupChangeSections(parseMarkdownToBlocks(walkthrough)).files.every((f) => f.from === null)).toBe(true)
+  })
+})

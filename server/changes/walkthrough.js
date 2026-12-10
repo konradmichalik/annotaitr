@@ -6,6 +6,7 @@
 
 const STATUS_NOTE = { A: ' (new file)', D: ' (deleted)' }
 
+const statusNote = (file) => (file.status === 'R' ? ` (renamed from ${inlineCode(file.from)})` : STATUS_NOTE[file.status] ?? '')
 
 /** A fence longer than any backtick run in the text, so a code fence in a hunk cannot close it. */
 export function fenceFor(text) {
@@ -133,7 +134,7 @@ function focusMarker(path, { focus = {} }) {
 
 function fileSection(file, why, marker, placement) {
   const lines = [
-    `## ${inlineCode(file.path)}${STATUS_NOTE[file.status] ?? ''}`,
+    `## ${inlineCode(file.path)}${statusNote(file)}`,
     ...(marker ? [marker] : []),
     why ? inert(oneLine(why)) : 'The agent did not mention this change.'
   ]

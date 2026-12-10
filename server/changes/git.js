@@ -9,6 +9,8 @@ import { isPathInside } from '../markdown/file.js'
 // the working tree, exactly as they do for `git status`.
 const SAFE_CONFIG = ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-c', 'diff.external=', '-c', 'log.showSignature=false']
 const DIFF_FLAGS = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color']
+// A renamed file is only found when the diff sees both of its paths, so it is read with these and both pathspecs.
+const RENAME_FLAGS = ['--no-ext-diff', '--no-textconv', '--no-color', '-M']
 const MAX_BUFFER = 64 * 1024 * 1024
 const TIMEOUT_MS = 20_000
 const MAX_FILE_LINES = 1000
@@ -16,6 +18,7 @@ const MAX_FILE_BYTES = 256 * 1024
 const TOO_LARGE = `larger than ${MAX_FILE_BYTES / 1024} KB`
 const MAX_DIFF_BYTES = 512 * 1024
 const CONCURRENCY = 8
+const UNCHANGED = 'content unchanged'
 
 // The walkthrough must stay under the markdown server's 2 MB file limit, with
 // room for the text around the hunks. Files are picked in path order, so the
@@ -97,29 +100,63 @@ function splitZ(output) {
   return output.split('\0').filter(Boolean)
 }
 
+/** Line counts by path. A renamed file has an empty path and is followed by its old and new path; it is keyed by the new one. */
 function parseNumstat(output) {
+  const parts = splitZ(output)
   const counts = new Map()
-  for (const entry of splitZ(output)) {
-    const [added, removed, path] = entry.split('\t')
-    counts.set(path, { added: Number(added) || 0, removed: Number(removed) || 0, binary: added === '-' })
+  for (let i = 0; i < parts.length; i++) {
+    const [added, removed, path] = parts[i].split('\t')
+    const entry = { added: Number(added) || 0, removed: Number(removed) || 0, binary: added === '-' }
+    if (path === '') {
+      counts.set(parts[i + 2], entry)
+      i += 2
+    } else {
+      counts.set(path, entry)
+    }
   }
   return counts
 }
 
+/** `{ status, from }` by path, from `--name-status -z`. `from` is the old path of a renamed file. */
 function parseNameStatus(output) {
   const parts = splitZ(output)
   const statuses = new Map()
-  for (let i = 0; i + 1 < parts.length; i += 2) {
-    statuses.set(parts[i + 1], parts[i][0])
+  for (let i = 0; i < parts.length;) {
+    if (parts[i][0] === 'R') {
+      statuses.set(parts[i + 2], { status: 'R', from: parts[i + 1] })
+      i += 3
+    } else {
+      statuses.set(parts[i + 1], { status: parts[i][0] })
+      i += 2
+    }
   }
   return statuses
 }
 
-function omission(path, { added, removed, binary }) {
+function omission(path, { added, removed, binary }, generated) {
   if (binary) { return 'binary file' }
   if (LOCK_FILES.has(basename(path))) { return 'lock file' }
+  if (generated.has(path)) { return 'generated file' }
   if (added + removed > MAX_FILE_LINES) { return `more than ${MAX_FILE_LINES} changed lines` }
   return null
+}
+
+/**
+ * The paths a `.gitattributes` marks `linguist-generated`, the flag GitHub uses
+ * to collapse a file in a diff. Empty when git cannot tell.
+ */
+async function generatedPaths(root, paths) {
+  if (paths.length === 0) { return new Set() }
+  try {
+    const parts = splitZ(await git(['check-attr', '-z', '--stdin', 'linguist-generated'], { cwd: root, input: paths.join('\0') + '\0' }))
+    const generated = new Set()
+    for (let i = 0; i + 2 < parts.length; i += 3) {
+      if (parts[i + 2] === 'set' || parts[i + 2] === 'true') { generated.add(parts[i]) }
+    }
+    return generated
+  } catch {
+    return new Set()
+  }
 }
 
 function looksLikeSecret(path) {
@@ -152,7 +189,7 @@ async function blobOmission(root, mergeBase, path) {
 async function sizeOmission(root, mergeBase, entry) {
   const current = entry.status === 'D' ? null : await fileOmission(root, entry.path)
   if (current || entry.untracked || entry.status === 'A') { return current }
-  return blobOmission(root, mergeBase, entry.path)
+  return blobOmission(root, mergeBase, entry.from ?? entry.path)
 }
 
 /** Run `fn` over `items`, at most `limit` at a time, keeping the order of the results. */
@@ -171,9 +208,11 @@ async function mapLimit(items, limit, fn) {
 
 async function trackedEntries(root, mergeBase) {
   const range = ['--end-of-options', mergeBase, '--']
-  const counts = parseNumstat(await git(['diff', ...DIFF_FLAGS, '--numstat', '-z', ...range], { cwd: root }))
-  const statuses = parseNameStatus(await git(['diff', ...DIFF_FLAGS, '--name-status', '-z', ...range], { cwd: root }))
-  return [...statuses].map(([path, status]) => ({ path, status, untracked: false, ...(counts.get(path) ?? { added: 0, removed: 0, binary: false }) }))
+  const counts = parseNumstat(await git(['diff', ...RENAME_FLAGS, '--numstat', '-z', ...range], { cwd: root }))
+  const statuses = parseNameStatus(await git(['diff', ...RENAME_FLAGS, '--name-status', '-z', ...range], { cwd: root }))
+  return [...statuses].map(([path, { status, from }]) => ({
+    path, status, ...(from ? { from } : {}), untracked: false, ...(counts.get(path) ?? { added: 0, removed: 0, binary: false })
+  }))
 }
 
 async function untrackedPaths(root) {
@@ -181,20 +220,55 @@ async function untrackedPaths(root) {
 }
 
 function diffArgs(mergeBase, entry, extra = []) {
-  return entry.untracked
-    ? ['diff', ...DIFF_FLAGS, ...extra, '--no-index', '--', '/dev/null', entry.path]
+  if (entry.untracked) { return ['diff', ...DIFF_FLAGS, ...extra, '--no-index', '--', '/dev/null', entry.path] }
+  return entry.from
+    ? ['diff', ...RENAME_FLAGS, ...extra, '--end-of-options', mergeBase, '--', entry.from, entry.path]
     : ['diff', ...DIFF_FLAGS, ...extra, '--end-of-options', mergeBase, '--', entry.path]
 }
 
 /** An entry with its line counts and, when its hunks will not be shown, why. Nothing is read yet. */
-async function countEntry(root, mergeBase, entry) {
+async function countEntry(root, mergeBase, entry, generated) {
+  if (entry.omitted) { return entry }
+  if (entry.status === 'R' && !entry.binary && entry.added === 0 && entry.removed === 0) { return { ...entry, omitted: UNCHANGED } }
   if (entry.untracked && looksLikeSecret(entry.path)) { return { ...entry, omitted: 'possible secret' } }
   const tooLarge = await sizeOmission(root, mergeBase, entry)
   if (tooLarge) { return { ...entry, omitted: tooLarge } }
   const counted = entry.untracked
     ? { ...entry, ...[...parseNumstat(await git(diffArgs(mergeBase, entry, ['--numstat', '-z']), { cwd: root, okCodes: [0, 1] })).values()][0] }
     : entry
-  return { ...counted, omitted: omission(entry.path, counted) }
+  return { ...counted, omitted: omission(entry.path, counted, generated) }
+}
+
+/**
+ * A file moved with `mv` and not staged is a deleted file and an untracked one,
+ * which a diff never pairs. Pair those whose content is identical, so the move
+ * reads as one renamed file. An edited move stays a deletion and an addition.
+ */
+async function pairMovedFiles(root, mergeBase, entries) {
+  const deleted = entries.filter((e) => e.status === 'D' && !e.untracked && !e.path.includes('\n'))
+  const added = entries.filter((e) => e.untracked && !e.path.includes('\n'))
+  if (deleted.length === 0 || added.length === 0) { return entries }
+  try {
+    const oldIds = (await git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], { cwd: root, input: deleted.map((e) => `${mergeBase}:${e.path}\n`).join('') })).split('\n')
+    const readable = (await mapLimit(added, CONCURRENCY, async (e) => ({ e, big: await fileOmission(root, e.path) }))).filter(({ big }) => !big).map(({ e }) => e)
+    if (readable.length === 0) { return entries }
+    const newIds = (await git(['hash-object', '--stdin-paths'], { cwd: root, input: readable.map((e) => `${e.path}\n`).join('') })).split('\n')
+    const unmoved = new Map(deleted.map((e, i) => [e, oldIds[i]?.endsWith(' blob') ? oldIds[i].split(' ')[0] : null]))
+    const moves = []
+    readable.forEach((entry, i) => {
+      const from = [...unmoved].find(([, id]) => id !== null && id === newIds[i])?.[0]
+      if (!from) { return }
+      unmoved.delete(from)
+      moves.push({ from, to: entry })
+    })
+    const gone = new Set(moves.flatMap(({ from, to }) => [from, to]))
+    return [
+      ...entries.filter((e) => !gone.has(e)),
+      ...moves.map(({ from, to }) => ({ path: to.path, status: 'R', from: from.path, untracked: false, added: 0, removed: 0, binary: false, omitted: UNCHANGED }))
+    ]
+  } catch {
+    return entries
+  }
 }
 
 /** Keep files in path order until `maxLines` changed lines are picked, before anything is read. */
@@ -208,15 +282,19 @@ function pickByLines(entries, maxLines) {
   })
 }
 
+/** What a walkthrough keeps of an entry: where it is and how much changed, with the old path of a renamed file. */
+function summary({ path, status, added, removed, untracked, from }) {
+  return { path, status, ...(from ? { from } : {}), added, removed, untracked }
+}
+
 async function readEntry(root, mergeBase, entry) {
-  const { path, status, added, removed, untracked } = entry
-  if (entry.omitted) { return { path, status, added, removed, untracked, diff: null, omitted: entry.omitted } }
+  if (entry.omitted) { return { ...summary(entry), diff: null, omitted: entry.omitted } }
   const diff = await git(diffArgs(mergeBase, entry), { cwd: root, okCodes: [0, 1] })
   // Old and new version are each under the size limit, but a rewrite shows both in full.
   if (Buffer.byteLength(diff) > MAX_DIFF_BYTES) {
-    return { path, status, added, removed, untracked, diff: null, omitted: `diff larger than ${MAX_DIFF_BYTES / 1024} KB` }
+    return { ...summary(entry), diff: null, omitted: `diff larger than ${MAX_DIFF_BYTES / 1024} KB` }
   }
-  return { path, status, added, removed, untracked, diff, omitted: null }
+  return { ...summary(entry), diff, omitted: null }
 }
 
 /** Keep hunks in path order as long as they fit in `limit` bytes. */
@@ -240,11 +318,10 @@ function trimToBudget(files, limit) {
 export async function collectChanges(root, mergeBase, limits = {}) {
   const { maxFiles, maxLines, budget } = { ...LIMITS, ...limits }
   const untracked = (await untrackedPaths(root)).map((path) => ({ path, status: 'A', untracked: true, added: 0, removed: 0, binary: false }))
-  const entries = [...await trackedEntries(root, mergeBase), ...untracked].sort((a, b) => a.path.localeCompare(b.path))
-  const beyond = entries.slice(maxFiles).map(({ path, status, added, removed, untracked: u }) => ({
-    path, status, added, removed, untracked: u, diff: null, omitted: `over the limit of ${maxFiles} files`
-  }))
-  const counted = await mapLimit(entries.slice(0, maxFiles), CONCURRENCY, (entry) => countEntry(root, mergeBase, entry))
+  const entries = (await pairMovedFiles(root, mergeBase, [...await trackedEntries(root, mergeBase), ...untracked])).sort((a, b) => a.path.localeCompare(b.path))
+  const beyond = entries.slice(maxFiles).map((entry) => ({ ...summary(entry), diff: null, omitted: `over the limit of ${maxFiles} files` }))
+  const generated = await generatedPaths(root, entries.slice(0, maxFiles).map((entry) => entry.path))
+  const counted = await mapLimit(entries.slice(0, maxFiles), CONCURRENCY, (entry) => countEntry(root, mergeBase, entry, generated))
   const read = await mapLimit(pickByLines(counted, maxLines), CONCURRENCY, (entry) => readEntry(root, mergeBase, entry))
   return [...trimToBudget(read, budget), ...beyond]
 }
@@ -258,7 +335,7 @@ export async function changeState(root, mergeBase) {
   const range = ['--end-of-options', mergeBase, '--']
   const statuses = await git(['diff', ...DIFF_FLAGS, '--name-status', '-z', ...range], { cwd: root })
   const untracked = await untrackedPaths(root)
-  const present = [...parseNameStatus(statuses)].filter(([, status]) => status !== 'D').map(([path]) => path)
+  const present = [...parseNameStatus(statuses)].filter(([, { status }]) => status !== 'D').map(([path]) => path)
   const paths = [...present, ...untracked]
   const hashes = paths.length > 0
     ? await git(['hash-object', '--stdin-paths'], { cwd: root, input: paths.join('\n') + '\n' })
