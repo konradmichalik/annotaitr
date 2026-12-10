@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve as resolvePath } from 'node:path'
 import { changeState, collectChanges, compareInfo, fullFileDiff, gitPath, listCommits, listRepoFiles, readRepoFile, repoRoot, resolveBase } from '../server/changes/git.js'
 import { createChangesRouter } from '../server/changes/routes.js'
+import { collectSymbols } from '../server/changes/symbols.js'
 import { buildWalkthrough, hunksOnly, unchangedPaths } from '../server/changes/walkthrough.js'
 import { parseArgs } from './args.js'
 import { runMarkdown } from './markdown.js'
@@ -211,7 +212,9 @@ export async function runChanges(args) {
   }
   try {
     const repo = { list: () => listRepoFiles(prepared.root), read: (path) => readRepoFile(prepared.root, path) }
-    await runMarkdown({ targets: [prepared.path], origin: parsed.origin, feedbackNotes: parsed.feedbackNotes, kind: 'changes', label: prepared.label, routes: createChangesRouter(fullDiff, repo), onDecision, opened })
+    let symbolsOnce = null
+    const symbols = () => { symbolsOnce ??= collectSymbols(prepared.root, prepared.compared.mergeBase, prepared.files); return symbolsOnce }
+    await runMarkdown({ targets: [prepared.path], origin: parsed.origin, feedbackNotes: parsed.feedbackNotes, kind: 'changes', label: prepared.label, routes: createChangesRouter(fullDiff, repo, symbols), onDecision, opened })
   } catch (err) {
     await removeWalkthrough()
     return { error: err.message }

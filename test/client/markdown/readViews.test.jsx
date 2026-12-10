@@ -22,7 +22,9 @@ function controlledFetch() {
     call.done = true
     await act(async () => { call.answer(body) })
   }
-  return { fetch, calls, answer, ok: (path) => answer(path, { success: true, data: { diff: DIFF } }), fail: (path) => answer(path, { success: false, error: 'Not found' }) }
+  // The symbols request is not one of the whole-file loads these tests count.
+  const route = (url) => (url.includes('/api/changes/symbols') ? Promise.resolve({ json: async () => ({ success: false }) }) : fetch(url))
+  return { fetch, route, calls, answer, ok: (path) => answer(path, { success: true, data: { diff: DIFF } }), fail: (path) => answer(path, { success: false, error: 'Not found' }) }
 }
 
 const latest = {}
@@ -47,7 +49,7 @@ function FullHarness() {
 describe('useFullDiffs', () => {
   it('asks once for two requests in the same tick', async () => {
     const net = controlledFetch()
-    vi.stubGlobal('fetch', net.fetch)
+    vi.stubGlobal('fetch', net.route)
     render(FullHarness)
     act(() => { latest.full.load('a.md'); latest.full.load('a.md') })
     expect(net.fetch).toHaveBeenCalledTimes(1)
@@ -58,7 +60,7 @@ describe('useFullDiffs', () => {
 
   it('keeps a failed load and asks again on the next request', async () => {
     const net = controlledFetch()
-    vi.stubGlobal('fetch', net.fetch)
+    vi.stubGlobal('fetch', net.route)
     render(FullHarness)
     act(() => { latest.full.load('a.md') })
     await net.fail('a.md')
@@ -76,7 +78,7 @@ describe('useFullDiffs', () => {
 
   it('loads at most three files at once', async () => {
     const net = controlledFetch()
-    vi.stubGlobal('fetch', net.fetch)
+    vi.stubGlobal('fetch', net.route)
     render(FullHarness)
     act(() => { ['a.md', 'b.md', 'c.md', 'd.md', 'e.md'].forEach((path) => latest.full.load(path)) })
     await act(async () => {})
@@ -103,7 +105,7 @@ function ReadHarness({ defaultView = 'diff', picks = [] }) {
 
 function renderRead(props = {}) {
   const net = controlledFetch()
-  vi.stubGlobal('fetch', net.fetch)
+  vi.stubGlobal('fetch', net.route)
   const picks = []
   render(ReadHarness, { picks, ...props })
   return { net, picks }

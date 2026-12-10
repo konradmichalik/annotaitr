@@ -360,6 +360,30 @@ export async function fullFileDiff(root, mergeBase, file) {
   return Buffer.byteLength(diff) > 2 * MAX_DIFF_BYTES ? null : diff
 }
 
+/** A file as it was at the merge base, as text. Null when it is too large or not text; empty when it did not exist. */
+export async function readBaseText(root, mergeBase, path) {
+  if (await blobOmission(root, mergeBase, path)) { return null }
+  try {
+    const text = await git(['show', '--no-textconv', '--end-of-options', `${mergeBase}:${path}`], { cwd: root })
+    return text.includes('\0') ? null : text
+  } catch {
+    return ''
+  }
+}
+
+/** A file of the working tree as text. Null when it is too large, not a regular file inside the repository, or not text. */
+export async function readWorkingText(root, path) {
+  const absolute = join(root, path)
+  try {
+    const stats = await lstat(absolute)
+    if (!stats.isFile() || stats.size > MAX_FILE_BYTES || !await isPathInside(root, absolute)) { return null }
+    const buffer = await readFile(absolute)
+    return buffer.includes(0) ? null : buffer.toString('utf8')
+  } catch {
+    return null
+  }
+}
+
 /** A path inside the git directory, which is never committed and never part of the diff. */
 export async function gitPath(root, name) {
   return resolve(root, (await git(['rev-parse', '--git-path', name], { cwd: root })).trim())

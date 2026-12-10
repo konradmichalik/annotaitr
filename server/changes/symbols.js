@@ -1,0 +1,260 @@
+import { createRequire } from 'node:module'
+import { dirname, extname } from 'node:path'
+import { readBaseText, readWorkingText } from './git.js'
+
+/**
+ * Which declarations changed in a file, found by parsing the old and the new
+ * version with tree-sitter and comparing them symbol by symbol: a function or
+ * method added, removed, renamed, moved or changed, a class whose header
+ * changed. It is derived from git and the code alone, never from the agent.
+ * The parser is an optional dependency; without it every call answers null.
+ */
+
+const JS_FUNCTIONS = { class_declaration: 'class', function_declaration: 'function', generator_function_declaration: 'function', method_definition: 'method' }
+const TS_DECLARATIONS = { ...JS_FUNCTIONS, abstract_class_declaration: 'class', interface_declaration: 'interface', type_alias_declaration: 'type', enum_declaration: 'enum' }
+
+// `declarations` maps a node type to the kind it declares, `containers` are those whose members are listed under them.
+const SPECS = {
+  javascript: { declarations: JS_FUNCTIONS, containers: ['class_declaration'], valueFunctions: true },
+  typescript: { declarations: TS_DECLARATIONS, containers: ['class_declaration', 'abstract_class_declaration'], valueFunctions: true },
+  tsx: { declarations: TS_DECLARATIONS, containers: ['class_declaration', 'abstract_class_declaration'], valueFunctions: true },
+  php: {
+    declarations: { class_declaration: 'class', interface_declaration: 'interface', trait_declaration: 'trait', enum_declaration: 'enum', function_definition: 'function', method_declaration: 'method' },
+    containers: ['class_declaration', 'interface_declaration', 'trait_declaration', 'enum_declaration']
+  },
+  python: { declarations: { class_definition: 'class', function_definition: 'function' }, containers: ['class_definition'] },
+  go: { declarations: { function_declaration: 'function', method_declaration: 'method', type_spec: 'type' }, containers: [] },
+  java: {
+    declarations: { class_declaration: 'class', interface_declaration: 'interface', enum_declaration: 'enum', method_declaration: 'method', constructor_declaration: 'method' },
+    containers: ['class_declaration', 'interface_declaration', 'enum_declaration']
+  }
+}
+
+const EXTENSIONS = {
+  '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript',
+  '.ts': 'typescript', '.mts': 'typescript', '.cts': 'typescript', '.tsx': 'tsx',
+  '.php': 'php', '.py': 'python', '.go': 'go', '.java': 'java'
+}
+
+const VALUE_FUNCTIONS = new Set(['arrow_function', 'function_expression', 'function'])
+const MAX_ITEMS = 40
+// A body of fewer tokens matches by accident: `{ return null }` in two places is no rename.
+const MIN_BODY_TOKENS = 8
+
+export const symbolLanguage = (path) => EXTENSIONS[extname(path).toLowerCase()] ?? null
+
+let runtime = null
+
+/** The parser runtime and its wasm folder, or null when the optional dependency is not installed. Loaded once. */
+function loadRuntime() {
+  runtime ??= (async () => {
+    try {
+      const require = createRequire(import.meta.url)
+      const entry = require.resolve('@vscode/tree-sitter-wasm')
+      const dir = `${dirname(entry)}/`
+      const TS = require(entry)
+      await TS.Parser.init({ locateFile: (file) => `${dir}${file}` })
+      return { TS, dir, parsers: new Map() }
+    } catch {
+      return null
+    }
+  })()
+  return runtime
+}
+
+async function parserFor(language) {
+  const loaded = await loadRuntime()
+  if (!loaded) { return null }
+  if (!loaded.parsers.has(language)) {
+    const parser = new loaded.TS.Parser()
+    parser.setLanguage(await loaded.TS.Language.load(`${loaded.dir}tree-sitter-${language}.wasm`))
+    loaded.parsers.set(language, parser)
+  }
+  return loaded.parsers.get(language)
+}
+
+/** The code of a node as its tokens without comments, leaving out the subtree with id `skip`. Formatting never changes it. */
+function tokens(node, skip = null, out = []) {
+  if (node.id === skip) { return out }
+  if (node.type.includes('comment')) { return out }
+  if (node.childCount === 0) {
+    out.push(node.text)
+    return out
+  }
+  for (const child of node.children) { tokens(child, skip, out) }
+  return out
+}
+
+function declarationOf(node, spec) {
+  if (spec.declarations[node.type]) {
+    return { kind: spec.declarations[node.type], nameNode: node.childForFieldName('name'), bodyNode: node.childForFieldName('body') }
+  }
+  if (spec.valueFunctions && node.type === 'variable_declarator') {
+    const value = node.childForFieldName('value')
+    if (value && VALUE_FUNCTIONS.has(value.type)) {
+      return { kind: 'function', nameNode: node.childForFieldName('name'), bodyNode: value.childForFieldName('body') }
+    }
+  }
+  return null
+}
+
+function goReceiver(node) {
+  return /(\w+)\s*\)\s*$/.exec(node.childForFieldName('receiver')?.text ?? '')?.[1] ?? null
+}
+
+function symbolOf(node, spec, parent, declaration) {
+  const { nameNode, bodyNode } = declaration
+  const container = spec.containers.includes(node.type)
+  const kind = declaration.kind === 'function' && parent && node.type !== 'variable_declarator' ? 'method' : declaration.kind
+  const owner = node.type === 'method_declaration' && spec === SPECS.go ? goReceiver(node) : parent
+  const symbol = {
+    kind,
+    name: nameNode.text,
+    parent: owner,
+    container,
+    start: node.startPosition.row + 1,
+    end: node.endPosition.row + 1,
+    header: tokens(node, bodyNode?.id ?? null).join(' ')
+  }
+  if (!container) {
+    const bodyTokens = bodyNode ? tokens(bodyNode) : []
+    symbol.body = bodyTokens.join(' ')
+    symbol.bodyLength = bodyTokens.length
+    symbol.raw = node.text
+    symbol.shape = tokens(node, nameNode.id).join(' ')
+  }
+  return symbol
+}
+
+/** Every declaration of a file with the container it sits in. A function's own body is not searched, so nested helpers stay out. */
+function collect(node, spec, parent, found) {
+  for (const child of node.namedChildren) {
+    const declaration = declarationOf(child, spec)
+    if (!declaration?.nameNode) {
+      collect(child, spec, parent, found)
+      continue
+    }
+    const symbol = symbolOf(child, spec, parent, declaration)
+    found.push(symbol)
+    if (symbol.container) { collect(child, spec, parent ? `${parent}.${symbol.name}` : symbol.name, found) }
+  }
+  return found
+}
+
+/** Gives each symbol a key that is unique in its file, so overloads and repeated names still pair up in order. */
+function keyed(symbols) {
+  const seen = new Map()
+  return symbols.map((symbol) => {
+    const base = `${symbol.parent ?? ''}::${symbol.name}`
+    const count = (seen.get(base) ?? 0) + 1
+    seen.set(base, count)
+    return { ...symbol, key: count === 1 ? base : `${base}#${count}`, path: symbol.parent ? `${symbol.parent}.${symbol.name}` : symbol.name }
+  })
+}
+
+async function symbolsOf(text, language) {
+  if (text === '') { return [] }
+  const parser = await parserFor(language)
+  if (!parser) { return null }
+  const tree = parser.parse(text)
+  if (!tree) { return null }
+  try {
+    return keyed(collect(tree.rootNode, SPECS[language], null, []))
+  } finally {
+    tree.delete()
+  }
+}
+
+const item = (change, symbol, side, extra = {}) => ({
+  change, kind: symbol.kind, name: symbol.name, parent: symbol.parent, line: symbol.start, end: symbol.end, side, ...extra
+})
+
+function changedMembers(oldSymbols, newSymbols) {
+  const before = new Map(oldSymbols.map((s) => [s.key, s]))
+  const after = new Set(newSymbols.map((s) => s.key))
+  const changes = []
+  for (const symbol of newSymbols) {
+    const old = before.get(symbol.key)
+    if (!old) { changes.push({ added: symbol }); continue }
+    if (symbol.container) {
+      if (symbol.header !== old.header) { changes.push({ change: item('modified', symbol, 'new', { signature: true }) }) }
+    } else if (symbol.header !== old.header || symbol.body !== old.body) {
+      changes.push({ change: item('modified', symbol, 'new', { signature: symbol.header !== old.header }) })
+    } else if (symbol.raw !== old.raw) {
+      changes.push({ change: item('cosmetic', symbol, 'new') })
+    }
+  }
+  const removed = oldSymbols.filter((s) => !after.has(s.key))
+  return { changes, added: changes.filter((c) => c.added).map((c) => c.added), removed }
+}
+
+/** An added and a removed symbol with the same code apart from the name are one symbol renamed, or one moved to another container. */
+function pairMoves(added, removed) {
+  const free = new Map()
+  for (const symbol of removed.filter((s) => !s.container && s.bodyLength >= MIN_BODY_TOKENS)) {
+    free.set(symbol.shape, [...(free.get(symbol.shape) ?? []), symbol])
+  }
+  const pairs = []
+  for (const symbol of added.filter((s) => !s.container)) {
+    const [match, ...rest] = free.get(symbol.shape) ?? []
+    if (!match || symbol.bodyLength < MIN_BODY_TOKENS) { continue }
+    free.set(symbol.shape, rest)
+    pairs.push({ from: match, to: symbol })
+  }
+  return pairs
+}
+
+/** Members of an added or removed container are counted on it instead of listed one by one. */
+function collapse(symbols) {
+  const containers = symbols.filter((s) => s.container)
+  const under = (symbol, container) => symbol.parent === container.path || symbol.parent?.startsWith(`${container.path}.`)
+  const rest = symbols.filter((s) => !containers.some((c) => c !== s && under(s, c)))
+  return rest.map((s) => (s.container ? { symbol: s, members: symbols.filter((m) => m !== s && under(m, s)).length } : { symbol: s, members: 0 }))
+}
+
+/**
+ * The symbols that differ between two versions of a file, as `{ items, more }`,
+ * new-file order first and removed symbols after. Null when the language is
+ * not supported or the parser is not installed.
+ */
+export async function symbolChanges({ oldText, newText, path }) {
+  const language = symbolLanguage(path)
+  if (!language) { return null }
+  const [oldSymbols, newSymbols] = [await symbolsOf(oldText, language), await symbolsOf(newText, language)]
+  if (!oldSymbols || !newSymbols) { return null }
+  const { changes, added, removed } = changedMembers(oldSymbols, newSymbols)
+  const pairs = pairMoves(added, removed)
+  const movedTo = new Set(pairs.map((p) => p.to))
+  const movedFrom = new Set(pairs.map((p) => p.from))
+  const items = [
+    ...changes.filter((c) => c.change).map((c) => c.change),
+    ...pairs.map(({ from, to }) => item(from.name === to.name ? 'moved' : 'renamed', to, 'new', { from: { name: from.name, parent: from.parent } })),
+    ...collapse(added.filter((s) => !movedTo.has(s))).map(({ symbol, members }) => item('added', symbol, 'new', members > 0 ? { members } : {}))
+  ].sort((a, b) => a.line - b.line)
+  const gone = collapse(removed.filter((s) => !movedFrom.has(s))).map(({ symbol, members }) => item('removed', symbol, 'old', members > 0 ? { members } : {}))
+  const all = [...items, ...gone.sort((a, b) => a.line - b.line)]
+  return { items: all.slice(0, MAX_ITEMS), more: Math.max(0, all.length - MAX_ITEMS) }
+}
+
+/**
+ * The symbol changes of every file of a walkthrough whose hunks are shown, by
+ * path. `available` is false when the parser is not installed, so the page can
+ * leave the feature out without an error.
+ */
+export async function collectSymbols(root, mergeBase, files) {
+  if (!await loadRuntime()) { return { available: false, files: {} } }
+  const result = {}
+  for (const file of files) {
+    if (file.omitted || !symbolLanguage(file.path)) { continue }
+    try {
+      const oldText = file.status === 'A' ? '' : await readBaseText(root, mergeBase, file.from ?? file.path)
+      const newText = file.status === 'D' ? '' : await readWorkingText(root, file.path)
+      if (oldText === null || newText === null) { continue }
+      const changes = await symbolChanges({ oldText, newText, path: file.path })
+      if (changes && changes.items.length > 0) { result[file.path] = changes }
+    } catch {
+      // One file that does not parse must not take the others with it.
+    }
+  }
+  return { available: true, files: result }
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFullDiffs } from './useFullDiffs.js'
+import { useSymbols } from './useSymbols.js'
 import { canRead, fileView, isOldBlock, nextView, readPathOf, readViewsOf } from '../utils/fileVersions.js'
 import { isDiffBlock } from '../utils/changeSections.js'
 
@@ -61,6 +62,7 @@ export function useReadViews({ sections, review }) {
   const { views, defaultView, setView, rememberView, collapsed, expand } = review
   const files = sections?.files ?? NO_FILES
   const { whole, toggleWhole, closeWhole } = useWholeFiles(full)
+  const symbols = useSymbols(files.length > 0)
   const { changesByPath, blocks } = useParsedViews(files, entries)
 
   const picked = useCallback((file) => fileView(views, file, defaultView), [views, defaultView])
@@ -111,5 +113,5 @@ export function useReadViews({ sections, review }) {
     return paths.every((path) => entries.has(path) && !entries.get(path).loading)
   }, [load, entries])
 
-  return { full, viewOf, statusOf, changesByPath, blocks, pick, cycle, reveal, settle, whole, toggleWhole }
+  return { full, symbols, viewOf, statusOf, changesByPath, blocks, pick, cycle, reveal, settle, whole, toggleWhole }
 }

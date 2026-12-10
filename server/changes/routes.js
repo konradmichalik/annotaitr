@@ -7,8 +7,9 @@ import { success, failure } from '../core/http.js'
  * any other path, so nothing else in the repository can be read through it.
  * With a `repo` of `list()` and `read(path)`, the files of the whole repository
  * are offered as well, and `read` answers null for any path outside its list.
+ * `symbols()` answers the changed symbols of the walkthrough's files, computed on first use.
  */
-export function createChangesRouter(fullDiff, repo = null) {
+export function createChangesRouter(fullDiff, repo = null, symbols = null) {
   const router = Router()
   if (repo) {
     router.get('/api/changes/files', async (_req, res) => {
@@ -28,6 +29,15 @@ export function createChangesRouter(fullDiff, repo = null) {
         res.json(success(file))
       } catch {
         res.status(500).json(failure('Could not read the file'))
+      }
+    })
+  }
+  if (symbols) {
+    router.get('/api/changes/symbols', async (_req, res) => {
+      try {
+        res.json(success(await symbols()))
+      } catch {
+        res.status(500).json(failure('Could not read the symbols'))
       }
     })
   }

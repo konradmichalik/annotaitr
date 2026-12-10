@@ -4,6 +4,7 @@ import { FileRefsContext } from './fileRefsContext.js'
 import { createFileLineRefFinder } from '../../utils/fileLineRefs.js'
 import { parseDiffLines } from '../../utils/diffLines.js'
 import { DiffCode } from './CodeBlock.jsx'
+import { SymbolRow } from './SymbolRow.jsx'
 import { ViewerBlocks } from './ViewerBlocks.jsx'
 import { InlineMarkdown } from './InlineMarkdown.jsx'
 import { DiffCounts } from './DiffCounts.jsx'
@@ -90,6 +91,7 @@ function ViewSwitch({ shown, loading, onPick }) {
 
 function FileCard({ file, agent, collapsed, reviewed, onToggle, onReview, read, noted, blockProps }) {
   const whole = wholeFileOf(file.path, read)
+  const symbols = read.symbols?.get(file.path) ?? null
   const readable = canRead(file)
   const entries = read.changesByPath.get(file.path)
   const wanted = readable ? read.viewOf(file) : 'diff'
@@ -131,6 +133,7 @@ function FileCard({ file, agent, collapsed, reviewed, onToggle, onReview, read, 
             <ViewerBlocks nodes={groupHtmlWrappers([file.focusBlock])} {...blockProps} inChangeCard />
           </div>
         )}
+        {symbols && !reading && <SymbolRow entry={symbols} />}
         <FileBody blocks={file.blocks} agent={agent} blockProps={{ ...blockProps, inChangeCard: true }} />
         {status && <p className="change-whole-note change-read-status" role="status">{status}</p>}
         {entries && <RenderedView entries={entries} view={view} hidden={!reading} noted={noted} blockProps={blockProps} />}

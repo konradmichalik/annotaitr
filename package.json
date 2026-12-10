@@ -60,6 +60,7 @@
   },
   "optionalDependencies": {
     "@napi-rs/canvas": "^1.0.10",
+    "@vscode/tree-sitter-wasm": "^0.3.1",
     "pdfjs-dist": "^6.4.299",
     "playwright": "^1.63.0"
   },

@@ -140,6 +140,14 @@
   font-weight: 400;
 }
 
+.change-file-from {
+  overflow-wrap: anywhere;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
 .change-file-counts {
   flex: 0 0 auto;
   margin-right: auto;
@@ -757,4 +765,54 @@
 .repo-file-code code {
   font: inherit;
   white-space: pre;
+}
+
+/* The symbols that changed in a file, found by parsing it. Not the agent's text, so no agent label and no tint. */
+.change-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+}
+
+.change-symbols-label {
+  color: var(--ink-muted);
+}
+
+.change-symbols-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-symbol {
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.change-symbol:hover {
+  background: var(--canvas);
+}
+
+.change-symbol-sign {
+  margin-right: var(--space-1);
+  color: var(--ink-muted);
+}
+
+.change-symbols-more {
+  color: var(--ink-muted);
 }
