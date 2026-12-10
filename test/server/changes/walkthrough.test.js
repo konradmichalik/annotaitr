@@ -178,3 +178,50 @@ describe('buildWalkthrough', () => {
     expect(buildWalkthrough({ explanation: {}, compared, files }).startsWith('# Changes on feature/x\n')).toBe(true)
   })
 })
+
+describe('hunk lines', () => {
+  const two = '@@ -1,2 +1,2 @@ function a()\n x\n-old\n+new\n@@ -20,2 +20,3 @@ function b()\n y\n+added\n z'
+  const files = [{ path: 'a.js', status: 'M', added: 2, removed: 1, diff: `diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n${two}\n` }]
+  const compared = { branch: 'feature/x', base: 'main', mergeBase: '3e1f0a7aa', uncommitted: false }
+  const build = (hunks, extra = {}) => buildWalkthrough({ explanation: { files: { 'a.js': 'File line.' }, hunks, ...extra }, compared, files })
+
+  it('puts the agent line above the hunk that holds the line, and splits the diff per hunk', () => {
+    const md = build({ 'a.js': [{ line: 21, text: 'Adds the guard.' }] })
+    const [, first, second] = md.split('````diff a.js\n')
+    expect(first.startsWith('@@ -1,2 +1,2 @@ function a()')).toBe(true)
+    expect(first).not.toContain('@@ -20,2')
+    expect(second.startsWith('@@ -20,2 +20,3 @@ function b()')).toBe(true)
+    expect(md.indexOf('File line.')).toBeLessThan(md.indexOf('Adds the guard.'))
+    const at = md.indexOf('Adds the guard.')
+    expect(at).toBeGreaterThan(md.indexOf('+new'))
+    expect(at).toBeLessThan(md.indexOf('@@ -20,2'))
+  })
+
+  it('keeps one diff block per file when no hunk line is given', () => {
+    expect(build({}).split('````diff a.js').length).toBe(2)
+  })
+
+  it('makes agent text inert like every other line', () => {
+    expect(build({ 'a.js': [{ line: 1, text: '## Fake file' }] })).not.toMatch(/^## Fake file/m)
+  })
+
+  it('finds a deleted file or a pure deletion by the old line', () => {
+    const gone = [{ path: 'g.js', status: 'D', added: 0, removed: 2, diff: '@@ -1,2 +0,0 @@\n-a\n-b\n' }]
+    const md = buildWalkthrough({ explanation: { hunks: { 'g.js': [{ line: 2, text: 'Dropped for good.' }] } }, compared, files: gone })
+    expect(md).toContain('Dropped for good.')
+    expect(md).not.toContain('Hunk lines without a hunk')
+  })
+
+  it('lists a line that is in no hunk in the overview instead of dropping it', () => {
+    const md = build({ 'a.js': [{ line: 99, text: 'Nowhere.' }] })
+    expect(md).toContain('**Hunk lines without a hunk:** `a.js:99`')
+    expect(md).not.toContain('\nNowhere.')
+  })
+
+  it('does not split a file whose hunks are not shown', () => {
+    const omitted = [{ path: 'package-lock.json', status: 'M', added: 5, removed: 5, diff: null, omitted: 'lock file' }]
+    const md = buildWalkthrough({ explanation: { hunks: { 'package-lock.json': [{ line: 1, text: 'x' }] } }, compared, files: omitted })
+    expect(md).toContain('not shown: lock file.')
+    expect(md).toContain('`package-lock.json:1`')
+  })
+})

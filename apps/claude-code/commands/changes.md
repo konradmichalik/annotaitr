@@ -58,6 +58,17 @@ Use `focus` rarely, at most a few files, and always with a real reason, or
 everything looks critical and the flag means nothing. Every file stays visible
 whatever its weight, and the reviewer judges your weighting too.
 
+To explain a single hunk, add `"hunks"`: it maps a path to a list of
+`{ "line", "text" }`, where `line` is any line of the new file inside that
+hunk (a line of the old file for a deleted file or a hunk that only removes
+lines). The text appears right above that hunk. Use it only where a hunk is not
+obvious from the file's line, such as a changed condition or a moved block, not
+for every hunk.
+
+```json
+"hunks": { "src/Cache.php": [{ "line": 42, "text": "The workspace id is new in the key." }] }
+```
+
 To point at a place in any of these texts, write `path:line` or `path:from-to`
 for a changed file, with lines of the new file, such as `src/Cache.php:42`.
 The reviewer sees the code around it on hover. Only lines inside the diff

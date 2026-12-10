@@ -68,12 +68,20 @@ export function validateExplanation(value) {
       Object.values(focus).some((why) => typeof why !== 'string' || why.trim() === '')) {
     return { error: '"focus" must map each path to the reason to check it closely' }
   }
+  const hunks = value.hunks ?? {}
+  const validHunkLine = (h) => typeof h === 'object' && h !== null && Number.isInteger(h.line) && h.line >= 1 &&
+    typeof h.text === 'string' && h.text.trim() !== ''
+  if (typeof hunks !== 'object' || hunks === null || Array.isArray(hunks) ||
+      Object.values(hunks).some((list) => !Array.isArray(list) || !list.every(validHunkLine))) {
+    return { error: '"hunks" must map each path to a list of { "line": number, "text": string }' }
+  }
   return {
     explanation: {
       ...Object.fromEntries(TEXT_FIELDS.map((f) => [f, value[f]])),
       files,
       groups: groups.map((g) => ({ title: g.title, why: g.why, files: g.files })),
-      focus
+      focus,
+      hunks: Object.fromEntries(Object.entries(hunks).map(([path, list]) => [path, list.map(({ line, text }) => ({ line, text }))]))
     }
   }
 }

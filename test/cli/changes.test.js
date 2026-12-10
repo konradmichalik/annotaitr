@@ -30,7 +30,7 @@ describe('parseChangesArgs', () => {
 describe('validateExplanation', () => {
   it('keeps the known fields', () => {
     expect(validateExplanation({ title: 'T', commit: 'fix: x', files: { 'a.js': 'why' }, extra: 1 })).toEqual({
-      explanation: { title: 'T', summary: undefined, commit: 'fix: x', files: { 'a.js': 'why' }, groups: [], focus: {} }
+      explanation: { title: 'T', summary: undefined, commit: 'fix: x', files: { 'a.js': 'why' }, groups: [], focus: {}, hunks: {} }
     })
   })
 
@@ -48,6 +48,20 @@ describe('validateExplanation', () => {
   it('rejects a focus without a reason', () => {
     expect(validateExplanation({ focus: { 'a.js': '  ' } }).error).toBe('"focus" must map each path to the reason to check it closely')
     expect(validateExplanation({ focus: ['a.js'] }).error).toBe('"focus" must map each path to the reason to check it closely')
+  })
+
+  it('keeps one line per hunk, found by a line of the new file', () => {
+    const { explanation } = validateExplanation({ hunks: { 'a.js': [{ line: 12, text: 'Guards the empty case.', extra: 1 }] } })
+    expect(explanation.hunks).toEqual({ 'a.js': [{ line: 12, text: 'Guards the empty case.' }] })
+  })
+
+  it('rejects a hunk line without a positive line number or text', () => {
+    const message = '"hunks" must map each path to a list of { "line": number, "text": string }'
+    expect(validateExplanation({ hunks: { 'a.js': [{ line: 0, text: 'x' }] } }).error).toBe(message)
+    expect(validateExplanation({ hunks: { 'a.js': [{ line: 1.5, text: 'x' }] } }).error).toBe(message)
+    expect(validateExplanation({ hunks: { 'a.js': [{ line: 3, text: ' ' }] } }).error).toBe(message)
+    expect(validateExplanation({ hunks: { 'a.js': { line: 3, text: 'x' } } }).error).toBe(message)
+    expect(validateExplanation({ hunks: [] }).error).toBe(message)
   })
 
   it('rejects wrong shapes with a message the agent can act on', () => {

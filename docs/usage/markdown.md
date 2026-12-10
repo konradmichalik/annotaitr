@@ -102,11 +102,14 @@ The explanation is a JSON object, every field optional:
   "commit": "fix: scope the facet cache per workspace",
   "files": { "src/Controller/FacetController.php": "Builds the key from page and workspace." },
   "groups": [{ "title": "Cache key", "why": "The actual fix.", "files": ["src/Controller/FacetController.php"] }],
-  "focus": { "src/Controller/FacetController.php": "The key decides which data a user sees." }
+  "focus": { "src/Controller/FacetController.php": "The key decides which data a user sees." },
+  "hunks": { "src/Controller/FacetController.php": [{ "line": 42, "text": "The workspace id is new in the key." }] }
 }
 ```
 
 `groups` is optional: chapters in reading order, each with a `title`, an optional `why` and its `files`. The file cards then appear under their group with a reviewed count, each file in the first group that names it and every other file under `Everything else`.
+
+`hunks` is optional and maps a path to one line of text per hunk worth explaining. `line` is any line of the new file inside that hunk, or a line of the old file for a deleted file and for a hunk that only removes lines. The text sits above its hunk, and a file with hunk lines shows one diff block per hunk. A line that falls in no hunk, or in a file whose hunks are not shown, is listed in the overview as `Hunk lines without a hunk`, and a path that did not change counts as `Explained but unchanged`.
 
 `focus` is optional and maps a path to the reason it needs a closer look. A file to check closely gets a flag in its card and in the file tree, a warm row with the reason under its header and a row in the overview's `Review focus` box that jumps to it. The order of the files stays the agent's. Nothing is ever hidden or folded because of its weight: every file stays visible and reviewable, and the sidebar's `Only files to check closely` switch (off by default) only narrows the tree. The weight is the agent's judgement, so use `focus` rarely and always with a reason.
 

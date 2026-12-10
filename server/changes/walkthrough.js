@@ -6,6 +6,7 @@
 
 const STATUS_NOTE = { A: ' (new file)', D: ' (deleted)' }
 
+
 /** A fence longer than any backtick run in the text, so a code fence in a hunk cannot close it. */
 export function fenceFor(text) {
   const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length))
@@ -17,6 +18,53 @@ export function hunksOnly(diff) {
   const start = diff.indexOf('\n@@')
   const body = diff.startsWith('@@') ? diff : (start === -1 ? '' : diff.slice(start + 1))
   return body.replace(/\n$/, '')
+}
+
+const HUNK_RANGE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
+
+/** The hunks of a file diff, each from its `@@` line to the line before the next one. */
+export function splitHunks(body) {
+  return body === '' ? [] : body.split(/\n(?=@@ )/)
+}
+
+function rangeOf(hunk) {
+  const m = HUNK_RANGE.exec(hunk)
+  if (!m) { return null }
+  const count = (value) => (value === undefined ? 1 : Number(value))
+  return { oldStart: Number(m[1]), oldCount: count(m[2]), newStart: Number(m[3]), newCount: count(m[4]) }
+}
+
+/**
+ * The hunk a line of the new file falls in. A hunk that only removes lines has
+ * no new lines, and so has a deleted file: those are found by the old line.
+ */
+function hunkIndexFor(ranges, line) {
+  const byNew = ranges.findIndex((r) => r && r.newCount > 0 && line >= r.newStart && line < r.newStart + r.newCount)
+  if (byNew !== -1) { return byNew }
+  return ranges.findIndex((r) => r && r.newCount === 0 && line >= r.oldStart && line < r.oldStart + r.oldCount)
+}
+
+/**
+ * The agent's hunk lines placed in the hunks of the files that show them:
+ * `placed` maps a path to its hunks with the texts above each, `strays` names
+ * the `path:line` of every line that fell in no hunk, so none is dropped silently.
+ */
+function placeHunkNotes(files, hunks = {}) {
+  const placed = new Map()
+  const strays = []
+  for (const file of files) {
+    const notes = Object.hasOwn(hunks, file.path) ? hunks[file.path] : []
+    if (notes.length === 0) { continue }
+    const parts = file.omitted ? [] : splitHunks(hunksOnly(file.diff ?? ''))
+    const ranges = parts.map(rangeOf)
+    const texts = parts.map(() => [])
+    for (const note of notes) {
+      const index = hunkIndexFor(ranges, note.line)
+      if (index === -1) { strays.push(`${file.path}:${note.line}`) } else { texts[index].push(note.text) }
+    }
+    if (texts.some((list) => list.length > 0)) { placed.set(file.path, { parts, texts }) }
+  }
+  return { placed, strays }
 }
 
 // eslint-disable-next-line no-control-regex
@@ -58,7 +106,7 @@ function notExplainedLine(paths) {
   return paths.length > MAX_LISTED ? `${paths.length} files, marked in the file tree` : codeList(paths)
 }
 
-function overview({ explanation, compared, files, notExplained, unchanged }) {
+function overview({ explanation, compared, files, notExplained, unchanged, strays }) {
   const added = files.reduce((sum, f) => sum + f.added, 0)
   const removed = files.reduce((sum, f) => sum + f.removed, 0)
   const count = `${files.length} ${files.length === 1 ? 'file' : 'files'}, +${added} −${removed}`
@@ -73,6 +121,7 @@ function overview({ explanation, compared, files, notExplained, unchanged }) {
   }
   if (explanation.commit) { lines.push(`**After approval:** ${inlineCode(oneLine(explanation.commit))}`) }
   if (notExplained.length > 0) { lines.push(`**Not explained:** ${notExplainedLine(notExplained)}`) }
+  if (strays.length > 0) { lines.push(`**Hunk lines without a hunk:** ${notExplainedLine(strays)}`) }
   if (unchanged.length > 0) { lines.push(`**Explained but unchanged:** ${codeList(unchanged)}`) }
   return lines
 }
@@ -82,7 +131,7 @@ function focusMarker(path, { focus = {} }) {
   return Object.hasOwn(focus, path) ? `**Check closely:** ${inert(oneLine(focus[path]))}` : null
 }
 
-function fileSection(file, why, marker) {
+function fileSection(file, why, marker, placement) {
   const lines = [
     `## ${inlineCode(file.path)}${STATUS_NOTE[file.status] ?? ''}`,
     ...(marker ? [marker] : []),
@@ -92,9 +141,17 @@ function fileSection(file, why, marker) {
     lines.push(`+${file.added} −${file.removed}, not shown: ${file.omitted}.`)
     return lines
   }
-  const hunks = hunksOnly(file.diff ?? '')
-  const fence = fenceFor(hunks)
-  lines.push(`${fence}diff ${quoted(file.path)}\n${hunks}\n${fence}`)
+  const fenced = (hunks) => {
+    const fence = fenceFor(hunks)
+    return `${fence}diff ${quoted(file.path)}\n${hunks}\n${fence}`
+  }
+  if (!placement) {
+    lines.push(fenced(hunksOnly(file.diff ?? '')))
+    return lines
+  }
+  placement.parts.forEach((hunk, i) => {
+    lines.push(...placement.texts[i].map((text) => inert(oneLine(text))), fenced(hunk))
+  })
   return lines
 }
 
@@ -118,9 +175,9 @@ function orderInGroups(files, groups = []) {
 }
 
 /** Paths the explanation names, in its lines, groups or focus, that are not among the changed files. */
-export function unchangedPaths({ files: lines = {}, groups = [], focus = {} }, files) {
+export function unchangedPaths({ files: lines = {}, groups = [], focus = {}, hunks = {} }, files) {
   const changed = new Set(files.map((f) => f.path))
-  const named = new Set([...Object.keys(lines), ...groups.flatMap((g) => g.files), ...Object.keys(focus)])
+  const named = new Set([...Object.keys(lines), ...groups.flatMap((g) => g.files), ...Object.keys(focus), ...Object.keys(hunks)])
   return [...named].filter((p) => !changed.has(p))
 }
 
@@ -129,11 +186,12 @@ export function buildWalkthrough({ explanation = {}, compared, files }) {
   const lineFor = (path) => (Object.hasOwn(explained, path) ? explained[path] : null)
   const notExplained = files.filter((f) => !lineFor(f.path)).map((f) => f.path)
   const unchanged = unchangedPaths(explanation, files)
+  const { placed, strays } = placeHunkNotes(files, explanation.hunks)
   const blocks = [
-    ...overview({ explanation, compared, files, notExplained, unchanged }),
+    ...overview({ explanation, compared, files, notExplained, unchanged, strays }),
     ...orderInGroups(files, explanation.groups).flatMap((group) => [
       ...(group.title ? [`# ${oneLine(group.title)}`, ...(group.why ? [inert(oneLine(group.why))] : [])] : []),
-      ...group.files.flatMap((file) => fileSection(file, lineFor(file.path), focusMarker(file.path, explanation)))
+      ...group.files.flatMap((file) => fileSection(file, lineFor(file.path), focusMarker(file.path, explanation), placed.get(file.path)))
     ])
   ]
   return blocks.join('\n\n') + '\n'
