@@ -11,6 +11,7 @@ describe('agent language routes on every annotator server', () => {
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'annotaitr-lang-route-'))
     vi.stubEnv('XDG_CONFIG_HOME', dir)
+    vi.stubEnv('APPDATA', dir)
     vi.stubEnv('ANNOTAITR_LANGUAGE', '')
     server = await startAnnotatorServer({ htmlContent: '<p>ok</p>', mountRoutes() {} })
   })

@@ -161,7 +161,7 @@ describe('changes --prepare', () => {
   })
 
   it('prints only the explain path without a language and creates its directory', async () => {
-    const { output } = await prepareExplain({ cwd: dir, env: { XDG_CONFIG_HOME: dir } })
+    const { output } = await prepareExplain({ cwd: dir, env: { XDG_CONFIG_HOME: dir, APPDATA: dir } })
     expect(output).toBe(`${join(dir, '.git', 'annotaitr', 'explain.json')}\n`)
     expect((await stat(join(dir, '.git', 'annotaitr'))).isDirectory()).toBe(true)
   })
