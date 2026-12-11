@@ -56,6 +56,7 @@ test('focus mode steps from the overview through every hunk to the closing step 
     const view = page.getByRole('group', { name: 'Walkthrough view' })
     await view.getByRole('button', { name: 'Focus' }).click()
     await expect(stepCount(page)).toHaveText('Step 1 of 5')
+    await expect(page.locator('.focus-bar [role="status"]')).toHaveText('Focus mode, step 1 of 5, Overview')
     await expect(page.getByRole('region', { name: 'Overview' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'cache.js' })).toBeHidden()
 
@@ -68,6 +69,12 @@ test('focus mode steps from the overview through every hunk to the closing step 
     await expect(card).not.toContainText('Adds the workspace to the key.', { useInnerText: true })
     await expect(card).not.toContainText('scoped', { useInnerText: true })
 
+    // J and K go on from the file of the step, not from the last file picked in the tree.
+    await page.keyboard.press('j')
+    await expect(stepCount(page)).toHaveText('Step 4 of 5')
+    await page.keyboard.press('k')
+    await expect(stepCount(page)).toHaveText('Step 2 of 5')
+
     await page.keyboard.press('ArrowRight')
     await expect(card).toContainText('Adds the workspace to the key.', { useInnerText: true })
     await expect(card).toContainText('scoped', { useInnerText: true })
@@ -79,10 +86,14 @@ test('focus mode steps from the overview through every hunk to the closing step 
     await expect(page.getByRole('region', { name: 'other.js' })).toBeVisible()
     await expect(card).toBeHidden()
 
-    await page.getByRole('toolbar', { name: 'Steps' }).getByRole('button', { name: 'Next', exact: true }).click()
+    // Next is disabled on the closing step, so the keyboard stays in the step bar.
+    const steps = page.getByRole('toolbar', { name: 'Steps' })
+    await steps.getByRole('button', { name: 'Next', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await expect(steps.getByRole('button', { name: 'Previous' })).toBeFocused()
     const closing = page.getByRole('region', { name: 'End of the walkthrough' })
     await expect(closing).toContainText('Files reviewed1 of 2')
-  await expect(page.locator('.changed-files-nav [aria-current]')).toHaveCount(0)
+    await expect(page.locator('.changed-files-nav [aria-current]')).toHaveCount(0)
     await closing.getByRole('button', { name: 'other.js' }).click()
     await expect(stepCount(page)).toHaveText('Step 4 of 5')
 
@@ -135,6 +146,13 @@ test('a note written in focus mode goes out like one from the document, and its 
     await expect(stepCount(page)).toHaveText('Step 4 of 5')
     await page.locator('.note-card-select').first().click()
     await expect(stepCount(page)).toHaveText('Step 2 of 5')
+
+    // A note in a file the filter hides clears the filter to open its step.
+    await page.getByRole('searchbox', { name: 'Filter changed files' }).fill('other')
+    await expect(stepCount(page)).toHaveText('Step 2 of 3')
+    await page.locator('.note-card-select').first().click()
+    await expect(stepCount(page)).toHaveText('Step 2 of 5')
+    await expect(page.getByRole('searchbox', { name: 'Filter changed files' })).toHaveValue('')
 
     await page.getByRole('button', { name: /^Send feedback/ }).first().click()
     expect(await cli.exited).toBe(0)

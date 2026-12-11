@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { isPlainKeyPress } from '../../../shared/utils/keys.js'
+import { isComposing } from '../utils/viewerDom.js'
 
 function scrollToCard(path) {
   const selector = path === null ? '.change-overview' : `.change-file[data-path="${CSS.escape(path)}"]`
   document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-// Any other key while the selection bar or a comment is open starts or edits the comment.
-const isComposing = () => document.querySelector('.annotation-toolbar, .comment-popover') !== null
-
 /**
  * The changed file in view (`null` for the overview): picked in the tree or
  * with `J` and `K`, opened if it was collapsed and scrolled to the top. `P`
  * hands the current file to `onCycleView`, which switches Diff, Read and Changes.
  * `onNavigate(path)` runs first on every pick, for what has to give way to the walkthrough or follow it.
+ * `followed`, when given, is the file in view instead, for focus mode, whose steps move without a pick.
  */
-export function useChangesNavigation({ sections, expand, onCycleView, onNavigate }) {
-  const [current, setCurrent] = useState(null)
+export function useChangesNavigation({ sections, expand, onCycleView, onNavigate, followed }) {
+  const [picked, setCurrent] = useState(null)
+  const current = followed === undefined ? picked : followed
 
   const select = useCallback((path) => {
     onNavigate?.(path)

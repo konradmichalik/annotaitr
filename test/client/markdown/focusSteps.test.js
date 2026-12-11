@@ -113,4 +113,12 @@ describe('stepOfBlock', () => {
     expect(stepOfBlock(steps, sections, keyGroup.blocks[0].id)).toBe(first)
     expect(stepOfBlock(steps, sections, rest.heading.id)).toBe(steps.findIndex((s) => s.chapter === rest.heading.id))
   })
+
+  it('finds the first step of a file for its check closely reason', () => {
+    const sections = sectionsFor({ focus: { 'src/cache.js': 'Touches every key.' } })
+    const steps = buildFocusSteps(sections)
+    const { focusBlock } = sections.files[0]
+    expect(focusBlock).toBeTruthy()
+    expect(stepOfBlock(steps, sections, focusBlock.id)).toBe(steps.findIndex((s) => s.path === 'src/cache.js'))
+  })
 })

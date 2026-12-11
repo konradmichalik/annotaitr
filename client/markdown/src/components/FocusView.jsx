@@ -10,15 +10,15 @@ const stepTitle = (step, i) => `Step ${i + 1}: ${step.kind === 'overview' ? 'Ove
  * the step count and one segment per step. The segments are a pointer
  * shortcut only; Previous, Next and the file tree reach every step with full-size targets.
  */
-export function FocusBar({ focus, available, onToggle }) {
-  const { active, steps, index, go, announcement } = focus
+export function FocusBar({ focus }) {
+  const { active, available, toggle, steps, index, go, announcement } = focus
   return (
     <div className="focus-bar">
       <div className="focus-switch" role="group" aria-label="Walkthrough view">
-        <button type="button" aria-pressed={!active} disabled={!available} aria-keyshortcuts="f" onClick={() => active && onToggle()}>
+        <button type="button" aria-pressed={!active} disabled={!available} aria-keyshortcuts="f" onClick={() => active && toggle()}>
           <LayoutListIcon />Default
         </button>
-        <button type="button" aria-pressed={active} disabled={!available} aria-keyshortcuts="f" onClick={() => !active && onToggle()}>
+        <button type="button" aria-pressed={active} disabled={!available} aria-keyshortcuts="f" onClick={() => !active && toggle()}>
           <FocusCenteredIcon />Focus
         </button>
       </div>
@@ -47,7 +47,7 @@ export function FocusBar({ focus, available, onToggle }) {
   )
 }
 
-/** Previous, Mark reviewed and next (hunk steps only) and Next, floating above the dock. */
+/** Previous, Mark reviewed and next (on the steps of a file) and Next, floating above the dock. */
 export function FocusStepNav({ focus }) {
   const { steps, index, step, go, markAndNext } = focus
   const onHunk = Boolean(step?.path)

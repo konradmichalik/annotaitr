@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isPlainKeyPress } from '../../../shared/utils/keys.js'
 import { buildFocusSteps, resolveStep, stepOfBlock } from '../utils/focusSteps.js'
 import { revealSymbol, symbolLine } from '../utils/symbols.js'
+import { isComposing } from '../utils/viewerDom.js'
 
-// The selection bar or a comment box is open: letters and arrows belong to it.
-const isComposing = () => document.querySelector('.annotation-toolbar, .comment-popover') !== null
 const hasTextSelection = () => (window.getSelection?.()?.toString() ?? '') !== ''
 
 /** The first block of the walkthrough still visible below the top of the canvas. */
@@ -28,6 +27,13 @@ function scrollToStep(step) {
 
 const stepName = (step) => (step.kind === 'overview' ? 'Overview' : step.kind === 'closing' ? 'End of the walkthrough' : step.path)
 
+// A step change can disable or unmount the focused button: keep the keyboard in the step bar.
+function keepFocusFrom(before) {
+  if (!before || before === document.body) { return }
+  if (before.isConnected && !before.disabled && before.offsetParent !== null) { return }
+  document.querySelector('.floating--steps button:not(:disabled)')?.focus()
+}
+
 /**
  * Focus mode of a changes walkthrough: one step at a time, see utils/focusSteps.js.
  * `on` is the stored choice, `available` whether the walkthrough can show it
@@ -47,20 +53,28 @@ export function useFocusMode({ sections, isShown, on, setOn, available, markRevi
   const go = useCallback((next) => {
     const target = steps[next]
     if (!target) { return }
+    const before = document.activeElement
     setKey(target.key)
     setAnnouncement(`Step ${next + 1} of ${steps.length}, ${stepName(target)}`)
     document.querySelector('.viewer-container')?.scrollTo?.({ top: 0 })
+    requestAnimationFrame(() => keepFocusFrom(before))
   }, [steps])
 
-  const goToBlock = useCallback((blockId) => {
-    const found = stepOfBlock(steps, sections, blockId)
-    if (found !== -1 && found !== index) { go(found) }
-  }, [steps, sections, index, go])
+  // 'shown' once the step is open, 'filtered' when only the filter hides it: the key is kept and the caller clears the filter.
+  const goTo = useCallback((find) => {
+    const found = find(steps)
+    if (found !== -1) {
+      if (found !== index) { go(found) }
+      return 'shown'
+    }
+    const hidden = find(allSteps)
+    if (hidden === -1) { return 'none' }
+    setKey(allSteps[hidden].key)
+    return 'filtered'
+  }, [steps, allSteps, index, go])
 
-  const goToPath = useCallback((path) => {
-    const found = path === null ? 0 : steps.findIndex((s) => s.path === path)
-    if (found !== -1) { go(found) }
-  }, [steps, go])
+  const goToBlock = useCallback((blockId) => goTo((list) => stepOfBlock(list, sections, blockId)), [goTo, sections])
+  const goToPath = useCallback((path) => goTo((list) => (path === null ? 0 : list.findIndex((s) => s.path === path))), [goTo])
 
   // A changed symbol's lines can sit in another hunk: open that step, then go to the line.
   const reveal = useCallback((card, item) => {
@@ -79,13 +93,15 @@ export function useFocusMode({ sections, isShown, on, setOn, available, markRevi
     if (!available) { return }
     if (on) {
       setOn(false)
+      setAnnouncement('Default view')
       // The document mounts its layout first, then scrolls to where focus mode stood.
       if (step) { requestAnimationFrame(() => scrollToStep(step)) }
       return
     }
     const blockId = topmostBlockId()
-    const found = blockId ? stepOfBlock(steps, sections, blockId) : -1
-    setKey(steps[Math.max(found, 0)]?.key ?? null)
+    const found = Math.max(blockId ? stepOfBlock(steps, sections, blockId) : -1, 0)
+    setKey(steps[found]?.key ?? null)
+    if (steps[found]) { setAnnouncement(`Focus mode, step ${found + 1} of ${steps.length}, ${stepName(steps[found])}`) }
     setOn(true)
   }, [available, on, setOn, step, steps, sections])
 
@@ -114,5 +130,5 @@ export function useFocusMode({ sections, isShown, on, setOn, available, markRevi
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  return { active, steps, index, step, go, goToBlock, goToPath, reveal, markAndNext, toggle, announcement }
+  return { active, available, steps, index, step, go, goToBlock, goToPath, reveal, markAndNext, toggle, announcement }
 }

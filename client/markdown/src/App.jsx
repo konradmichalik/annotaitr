@@ -196,21 +196,23 @@ export default function App() {
     markReviewed: changesReview.markReviewed,
   })
   const { active: focusActive, goToPath: focusGoToPath, goToBlock: focusGoToBlock } = focusMode
+  const clearFilesFilter = filesFilter.clear
   // A file of the repository gives way to the walkthrough when a changed file is picked, with the mouse or J and K, or a note in the panel; focus mode opens its first step.
   const onChangesNavigate = useCallback((path) => {
     closeRepoFile()
     if (focusActive) { focusGoToPath(path) }
   }, [closeRepoFile, focusActive, focusGoToPath])
-  const changesNav = useChangesNavigation({ sections: changeSections, expand: changesReview.expand, onCycleView: readViews.cycle, onNavigate: onChangesNavigate })
+  const changesNav = useChangesNavigation({ sections: changeSections, expand: changesReview.expand, onCycleView: readViews.cycle, onNavigate: onChangesNavigate, followed: focusActive ? focusMode.step?.path ?? null : undefined })
   useEffect(() => { closeRepoFile() }, [selectedAnnotationId, closeRepoFile])
   // A note picked in the panel or with N shows its Read view and, in focus mode, opens the step that shows it.
   const revealNote = useCallback((ann) => {
     const shown = readViews.reveal(ann)
     if (!focusActive || !ann.blockId) { return shown }
     const readPath = readPathOf(ann.blockId)
-    if (readPath) { focusGoToPath(readPath) } else { focusGoToBlock(ann.blockId) }
-    return true
-  }, [readViews, focusActive, focusGoToPath, focusGoToBlock])
+    const where = readPath ? focusGoToPath(readPath) : focusGoToBlock(ann.blockId)
+    if (where === 'filtered') { clearFilesFilter() }
+    return where !== 'none' || shown
+  }, [readViews, focusActive, focusGoToPath, focusGoToBlock, clearFilesFilter])
   const backToChanges = useCallback(() => {
     const path = repoFilePath
     setRepoFilePath(null)
@@ -676,7 +678,7 @@ export default function App() {
         <RemoteImagesContext.Provider value={remoteImages.context}>
         <div className={`viewer-wrapper canvas-surface${repoFilePath ? ' is-repo-file' : ''}${focusActive ? ' is-focus-mode' : ''}`}>
           {isChanges && changeSections && (
-            <FocusBar focus={focusMode} available={isChanges && effectiveViewMode === 'preview' && filesFilter.scope === 'changes' && !repoFilePath} onToggle={focusMode.toggle} />
+            <FocusBar focus={focusMode} />
           )}
           {focusActive && <FocusStepNav focus={focusMode} />}
           <CanvasTopbar

@@ -85,11 +85,13 @@ export function resolveStep(steps, allSteps, key) {
   return next === -1 ? steps.length - 1 : next
 }
 
-/** The index of the step that shows a block: a chapter's text belongs to its first step, -1 when no step shows it. */
+/** The index of the step that shows a block: a chapter's text and a file's check closely reason belong to their first step, -1 when no step shows it. */
 export function stepOfBlock(steps, sections, blockId) {
   const found = steps.findIndex((s) => s.blockIds?.has(blockId))
   if (found !== -1) { return found }
   if (sections.overview.some((b) => b.id === blockId)) { return 0 }
+  const flagged = sections.files.find((f) => f.focusBlock?.id === blockId)
+  if (flagged) { return steps.findIndex((s) => s.path === flagged.path) }
   const group = sections.groups.find((g) => g.heading.id === blockId || g.blocks.some((b) => b.id === blockId))
   return group ? steps.findIndex((s) => s.chapter === group.heading.id) : -1
 }

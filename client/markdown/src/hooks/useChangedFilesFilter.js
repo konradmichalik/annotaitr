@@ -14,5 +14,9 @@ export function useChangedFilesFilter() {
     const needle = query.trim().toLowerCase()
     return !needle || file.path.toLowerCase().includes(needle)
   }, [onlyFocus, query])
-  return { scope, setScope, query, setQuery, onlyFocus, setOnlyFocus, isShown }
+  const clear = useCallback(() => {
+    setQuery('')
+    setOnlyFocus(false)
+  }, [])
+  return { scope, setScope, query, setQuery, onlyFocus, setOnlyFocus, isShown, clear }
 }
