@@ -16,7 +16,7 @@ The user can:
 
 After the user submits their decision:
 - If approved: No action needed
-- If the output ends with `Reply in <language>.`, write your `annotaitr reply` texts and your answers in the chat in that language. It does not apply to commit messages, which keep the repository's language and conventions.
+- If the output ends with `Reply in <language>.`, write your answers in the chat in that language. It does not apply to commit messages, which keep the repository's language and conventions.
 - If feedback provided: Apply the requested changes to the file. A note is a comment or a removal.
   A heading that says `Remove ·` after the number (`## 3. Remove · Text (Line 7)`) deletes the quoted text.
   Every other note is a comment whose text says what the user wants: a change, something to add (an

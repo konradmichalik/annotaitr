@@ -38,7 +38,7 @@ Focus mode replaces the centre canvas. Header, changed files tree and feedback p
 
 Reasons: notes appear in the panel as they are written; the comment popover and label picker open as overlays, which a modal's focus trap would fight; the tree doubles as navigation. Collapsing tree and panel with the existing buttons gives a modal-like calm when wanted.
 
-- Default and Focus are switchable at all times, with its own two-state switch above the content, next to the progress indicator (view options sit above the content, never in the dock, per `docs/design/rules.md`), and with `F`. Preview/Source keeps working inside focus mode
+- Default and Focus are switchable at all times, with its own two-state switch above the content, next to the progress indicator (view options sit above the content, never in the dock, per `docs/design/rules.md`), and with `F`. Focus mode needs Preview: Source shows the whole document, and back in Preview focus mode returns on its step
 - The last choice is stored in a new setting `changesFocus` (boolean, default `false`) in the markdown settings cookie, like every other setting. Cookies are scoped by host, not port, so the next `annotaitr changes` opens in it. `changesView` is a different setting (the view of a markdown file's card) and stays as it is
 - Switching to Default scrolls the document to the current step. Switching to Focus opens the step whose block is topmost visible in the viewport (overview, chapter heading and symbol list count as the step they precede)
 - Commenting, pinpoint, labels and "Whole file" work as in the document. Returning from "Whole file" lands on the same step
@@ -46,7 +46,7 @@ Reasons: notes appear in the panel as they are written; the comment popover and 
 - Focus mode exists on the Changes tab only. On "All files" the switch is disabled, there is no sequence of changes there
 - A step shorter than the viewport is centred vertically in the canvas; a longer one starts at the top
 - The progress bar is made of one segment per step: seen steps in ink, the current one in `--focus`. Clicking a segment opens that step, its tooltip and accessible name read `Step n: <file>`. Segments stay out of the tab order and may be narrower than 24px, because Previous, Next and the tree offer the same function with full-size targets (WCAG 2.5.8 equivalent exception)
-- Step navigation (Previous, Mark reviewed and next, Next) floats at the bottom centre like the dock. Mark reviewed and next, with its divider, shows only on hunk steps. A progress label shows "Step 4 of 17" in tabular digits with a fixed width, so the segments beside it never shift; the file name stays in the card header and the segment tooltip. Overview and closing step count as steps
+- Step navigation (Previous, Mark reviewed and next, Next) floats at the bottom centre like the dock. Mark reviewed and next, with its divider, shows on every step of a file, so also on the single step of a file without hunks. A progress label shows "Step 4 of 17" in tabular digits with a fixed width, so the segments beside it never shift; the file name stays in the card header and the segment tooltip. Overview and closing step count as steps
 - Icons: Default `layout-list`, Focus `focus-centered`, Previous and Next `arrow-left` and `arrow-right`, Mark reviewed `check`, all from Tabler Icons (MIT), inlined as SVG like the existing icons in `HeaderIcons.jsx`, with the licence notice added
 - The rest of the screen is not dimmed in focus mode: tree and panel stay fully interactive, and dimmed text would fall below 4.5:1 and read as disabled
 
@@ -66,7 +66,7 @@ Nothing is marked as reviewed automatically. Paging through is not reviewing, an
 
 ### 2.5 Closing step
 
-After the last hunk: a summary over the filtered files ("5 of 5 files reviewed, 3 notes"), the files not yet reviewed as a list (click jumps to the file's first step) and the existing decision button (Approve or Send feedback).
+After the last hunk: a summary ("5 of 5 files reviewed, 3 notes", the files counted over the filter, the notes all that go out with the decision), the files not yet reviewed as a list (click jumps to the file's first step) and the existing decision button (Approve or Send feedback).
 
 ### 2.6 Keys
 
@@ -78,7 +78,7 @@ Free in markdown mode per `client/shared/utils/shortcuts.js`:
 | `R` | Mark the current file as reviewed and go to the next step |
 | `F` | Switch between Default and Focus |
 
-Not while typing, nor inside a menu or dialog, as with `N`; `←` `→` also not with a modifier or while a text selection is active, so selecting and horizontal code scrolling keep working. `N` and `⇧N` keep stepping through notes and in focus mode open the step that holds the note. All three keys go into the shortcut list.
+Not while typing, nor inside a menu or dialog, as with `N`; `←` `→` and `R` also not with a modifier or while a text selection is active, so selecting keeps working. Diffs wrap, so the arrows scroll nothing sideways. `N` and `⇧N` keep stepping through notes and in focus mode open the step that holds the note. All three keys go into the shortcut list.
 
 ## 3. Agent language
 
@@ -103,7 +103,7 @@ The agent writes `explain.json` before annotaitr starts, so the setting has to r
 
 - New `annotaitr changes --prepare` prints the path for `explain.json` and, when a language is set, `Write the explanation in <language>.` It replaces the `git rev-parse --git-path annotaitr` call in step 2 of the instructions, so it costs no extra call. Output: the path on the first line, the language line on the second if set. It creates the directory, and outside a git repository it fails like `annotaitr changes` does
 - Every feedback output on stdout, in all modes and including `APPROVED` and `APPROVED WITH NOTES`, ends with `Reply in <language>.` when a language is set. That line is the one channel to the agent's chat replies too; without a feedback output in between, the language is not passed on
-- The instructions of every agent are updated: `apps/claude-code/commands/changes.md`, the Codex skill, the OpenCode plugin, the Vibe skill and the Gemini command
+- The instructions of every agent get the reply line: `apps/claude-code/commands/*.md`, the Codex skill, the OpenCode plugin, the Vibe skill and the Gemini command. `--prepare` goes into `apps/claude-code/commands/changes.md` only, the one agent flow for `annotaitr changes`
 
 Rejected: setting the language only in the agent's own instructions (`CLAUDE.md` and similar). No config file needed, but not settable in the UI and not shared across agents.
 
