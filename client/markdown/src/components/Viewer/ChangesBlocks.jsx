@@ -89,7 +89,16 @@ function ViewSwitch({ shown, loading, onPick }) {
   )
 }
 
-function FileCard({ file, agent, collapsed, reviewed, onToggle, onReview, read, noted, blockProps }) {
+/** How a card sits in focus mode: hidden, or the current step's card, which never folds. */
+function stepClasses(file, step) {
+  if (!step) { return [] }
+  if (step.path !== file.path) { return ['is-step-hidden'] }
+  return ['is-step-current', step.fileFirst && 'is-step-first']
+}
+
+function FileCard({ file, agent, collapsed: folded, reviewed, onToggle, onReview, read, noted, blockProps, step = null, onReveal }) {
+  const collapsed = step ? false : folded
+  const lastStepOpen = step?.path === file.path && step.fileLast && !reviewed
   const whole = wholeFileOf(file.path, read)
   const symbols = read.symbols?.get(file.path) ?? null
   const readable = canRead(file)
@@ -100,7 +109,7 @@ function FileCard({ file, agent, collapsed, reviewed, onToggle, onReview, read, 
   const status = readable ? read.statusOf(file) : null
   const loading = status && !read.full.entries.get(file.path)?.error ? wanted : null
   const bodyId = `change-file-body-${file.heading.id}`
-  const classes = ['change-file', collapsed && 'is-collapsed', !file.explained && 'is-unexplained', file.attention === 'high' && 'is-focus', whole.open && !reading && 'is-whole', reading && 'is-read'].filter(Boolean).join(' ')
+  const classes = ['change-file', collapsed && 'is-collapsed', !file.explained && 'is-unexplained', file.attention === 'high' && 'is-focus', whole.open && !reading && 'is-whole', reading && 'is-read', ...stepClasses(file, step)].filter(Boolean).join(' ')
   return (
     <section className={classes} data-path={file.path} aria-label={file.path} tabIndex={-1}>
       {/* The header sits outside every data-block-id, so it never shifts the offsets of a selection. */}
@@ -133,11 +142,20 @@ function FileCard({ file, agent, collapsed, reviewed, onToggle, onReview, read, 
             <ViewerBlocks nodes={groupHtmlWrappers([file.focusBlock])} {...blockProps} inChangeCard />
           </div>
         )}
-        {symbols && !reading && <SymbolRow entry={symbols} />}
+        {symbols && !reading && <SymbolRow entry={symbols} onReveal={onReveal} />}
         <FileBody blocks={file.blocks} agent={agent} blockProps={{ ...blockProps, inChangeCard: true }} />
         {status && <p className="change-whole-note change-read-status" role="status">{status}</p>}
         {entries && <RenderedView entries={entries} view={view} hidden={!reading} noted={noted} blockProps={blockProps} />}
         {whole.open && !reading && <WholeFile whole={whole} path={file.path} />}
+        {lastStepOpen && (
+          <div className="focus-review-row">
+            <span>Last change in this file</span>
+            <button type="button" className="change-review-btn" onClick={() => onReview(file.path, true)}>
+              <CheckIcon />
+              Mark file as reviewed
+            </button>
+          </div>
+        )}
       </div>
     </section>
   )
@@ -156,6 +174,8 @@ function FileCards({ files, changes, blockProps }) {
       read={changes.read}
       noted={changes.noted}
       blockProps={blockProps}
+      step={changes.focus?.step ?? null}
+      onReveal={changes.focus?.reveal}
     />
   ))
 }
@@ -164,8 +184,11 @@ function FileCards({ files, changes, blockProps }) {
 function GroupSection({ group, changes, blockProps }) {
   const reviewedCount = group.files.filter((f) => changes.reviewed.has(f.path)).length
   const focusCount = countFocus(group.files)
+  const step = changes.focus?.step
+  // In focus mode a chapter's title and reason show only above its first step.
+  const titleShown = !step || (step.chapterStart && step.chapter === group.heading.id)
   return (
-    <section className="change-group" aria-label={group.title}>
+    <section className={`change-group${titleShown ? '' : ' is-step-off'}`} aria-label={group.title}>
       <div className="change-group-header">
         <ViewerBlocks nodes={groupHtmlWrappers([group.heading])} {...blockProps} />
         <span className="change-group-meta">{reviewedCount} of {group.files.length} reviewed{focusCount > 0 && ` · ${focusCount} to check closely`}</span>
@@ -212,6 +235,19 @@ function OverviewBlocks({ sections, changes, blockProps }) {
   )
 }
 
+// Parts of a card body that are not one of the walkthrough's blocks and follow their own rules in focus mode.
+const CARD_EXTRAS = '.change-focus, .change-symbols, .change-read, .change-read-status, .change-whole, .change-whole-note, .focus-review-row'
+
+/**
+ * Focus mode hides every block of the current card that is not in the step.
+ * A style rule instead of unmounting, so highlights, search and notes keep their DOM.
+ */
+function stepStyle(step) {
+  if (!step.blockIds) { return '' }
+  const keep = [...step.blockIds].map((id) => `[data-block-id="${CSS.escape(id)}"]`).join(', ')
+  return `.change-file.is-step-current > .change-file-body > :not(${CARD_EXTRAS}):not(${keep}):not(:has(${keep})) { display: none; }`
+}
+
 /**
  * A changes walkthrough laid out like a pull request: the agent's overview as
  * the first card, then one collapsible card per changed file, under the
@@ -219,6 +255,7 @@ function OverviewBlocks({ sections, changes, blockProps }) {
  * stay mounted for highlights, search and notes.
  */
 export function ChangesBlocks({ sections, changes, ...blockProps }) {
+  const focus = changes.focus ?? null
   const fileRefs = useMemo(() => {
     const diffs = new Map(sections.files.map((file) => [
       file.path,
@@ -234,7 +271,8 @@ export function ChangesBlocks({ sections, changes, ...blockProps }) {
 
   return (
     <FileRefsContext.Provider value={fileRefs}>
-      <section className="change-overview" aria-label="Overview">
+      {focus && <style>{stepStyle(focus.step)}</style>}
+      <section className={`change-overview${focus && focus.step.kind !== 'overview' ? ' is-step-hidden' : ''}`} aria-label="Overview">
         <span className="change-overview-label"><AgentIcon />Explained by {changes.agent}</span>
         <OverviewBlocks sections={sections} changes={changes} blockProps={blockProps} />
       </section>
@@ -244,6 +282,7 @@ export function ChangesBlocks({ sections, changes, ...blockProps }) {
           {sections.groups.map((group) => <GroupSection key={group.heading.id} group={group} changes={changes} blockProps={blockProps} />)}
         </>
       ) : <FileCards files={sections.files} changes={changes} blockProps={blockProps} />}
+      {focus?.step.kind === 'closing' && focus.closing}
     </FileRefsContext.Provider>
   )
 }

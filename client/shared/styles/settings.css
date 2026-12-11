@@ -176,6 +176,40 @@
   flex-shrink: 0;
 }
 
+/* === Text input: the agent language === */
+.settings-language {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 200px;
+}
+
+.settings-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--fs-md);
+}
+
+.settings-input[aria-invalid="true"] {
+  border-color: var(--status-danger);
+}
+
+.settings-input[readonly] {
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+}
+
+.settings-input-error {
+  font-size: var(--fs-sm);
+  color: var(--status-danger);
+}
+
 /* === Segmented control: native radios under the labels === */
 .settings-segmented {
   display: flex;

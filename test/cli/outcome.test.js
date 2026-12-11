@@ -1,4 +1,6 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { composeOutput, describeDomElement, handleOutcome } from '../../cli/outcome.js'
 import { exportFeedback } from '../../server/image/common/feedback.js'
 
@@ -100,5 +102,42 @@ describe('handleOutcome without a decision', () => {
     expect(err).toHaveBeenCalledWith(message)
     expect(exit).toHaveBeenCalledWith(1)
     expect(server.shutdown).toHaveBeenCalled()
+  })
+})
+
+describe('handleOutcome with an agent language', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubEnv('XDG_CONFIG_HOME', join(tmpdir(), 'annotaitr-no-config'))
+    vi.stubEnv('APPDATA', join(tmpdir(), 'annotaitr-no-config'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  async function printed(decision, output) {
+    const out = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+    const pending = handleOutcome({ shutdown: vi.fn() }, decision, () => output)
+    await vi.advanceTimersByTimeAsync(500)
+    await pending
+    return out.mock.calls[0][0]
+  }
+
+  it.each([
+    ['an approval', { approved: true }, 'APPROVED: No changes requested.\n'],
+    ['an approval with notes', { approved: true, annotationCount: 1 }, 'APPROVED WITH NOTES: 1 note\n\n[1] tighten\n'],
+    ['feedback', { approved: false, annotationCount: 1 }, '1 annotation on the screenshot.\n\nSession: 2f8c1a9e04b7 (round 1)\n']
+  ])('ends %s with the reply line', async (_name, decision, output) => {
+    vi.stubEnv('ANNOTAITR_LANGUAGE', 'German')
+    expect(await printed(decision, output)).toBe(`${output}Reply in German.\n`)
+  })
+
+  it('prints no reply line without a language', async () => {
+    vi.stubEnv('ANNOTAITR_LANGUAGE', '')
+    expect(await printed({ approved: true }, 'APPROVED: No changes requested.\n')).toBe('APPROVED: No changes requested.\n')
   })
 })

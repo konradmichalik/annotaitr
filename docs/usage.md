@@ -130,6 +130,7 @@ terminal invocation never needs it.
 | `ANNOTAITR_WHISPER_BIN` | image | whisper.cpp binary (default `whisper-cli` on `PATH`) |
 | `ANNOTAITR_WHISPER_LANG` | image | Spoken language for voice notes, e.g. `de` (default `auto`) |
 | `ANNOTAITR_FEEDBACK_NOTES` | markdown | Same as `--feedback-notes` |
+| `ANNOTAITR_LANGUAGE` | all | [Agent language](#agent-language): letters, spaces and hyphens, at most 40 characters. Overrides the setting, which the dialog then shows read-only. An invalid value is ignored with a warning on stderr |
 | `PLANTUML_SERVER_URL` | markdown | PlantUML render server (default `https://www.plantuml.com/plantuml`) |
 | `KROKI_SERVER_URL` | markdown | Kroki render server (default `https://kroki.io`) |
 
@@ -147,6 +148,27 @@ terminal invocation never needs it.
 > server](https://hub.docker.com/r/plantuml/plantuml-server) or [Kroki
 > server](https://docs.kroki.io/kroki/setup/install/) and set
 > `PLANTUML_SERVER_URL` / `KROKI_SERVER_URL` if your diagrams are sensitive.
+
+## Agent language
+
+`Agent language` in the settings dialog (General) names the language the agent
+writes its explanation and its replies in, such as `German`. Empty, the
+default, lets the agent decide. Commit messages and the annotaitr interface
+are not affected. The value is kept in `settings.json` in the user config
+directory: `$XDG_CONFIG_HOME/annotaitr/` (default `~/.config/annotaitr/`), on
+Windows `%APPDATA%\annotaitr\`. `ANNOTAITR_LANGUAGE` overrides it. An invalid
+value in the file is ignored with a warning on stderr.
+
+With a language set, every decision on stdout ends with one more line, in every
+mode and after `APPROVED:` and `APPROVED WITH NOTES:` as well:
+
+```text
+APPROVED: No changes requested.
+Reply in German.
+```
+
+`annotaitr changes --prepare` passes the language on before the walkthrough is
+written (see [Markdown and plain text](usage/markdown.md#presenting-changes-before-a-commit)).
 
 ## Output and exit codes
 

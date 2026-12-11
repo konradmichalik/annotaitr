@@ -2,9 +2,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ChangedFilesPanel } from '../../../client/markdown/src/components/ChangedFilesPanel.jsx'
+import { ChangedFilesPanel as Panel } from '../../../client/markdown/src/components/ChangedFilesPanel.jsx'
+import { useChangedFilesFilter } from '../../../client/markdown/src/hooks/useChangedFilesFilter.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const ChangedFilesPanel = (props) => <Panel {...props} filter={useChangedFilesFilter()} />
 
 const entry = (path, status, added, removed, attention = null) => ({ path, status, added, removed, attention, explained: true, heading: { id: path }, blocks: [] })
 const sections = {
@@ -94,5 +97,20 @@ describe('ChangedFilesPanel', () => {
       />
     ))
     expect(button('Only files to check closely')).toBeUndefined()
+  })
+
+  it('marks no entry current when the view is past the files', () => {
+    act(() => root.render(
+      <ChangedFilesPanel
+        sections={sections}
+        counts={{ overview: 0, byPath: new Map() }}
+        reviewed={new Set()}
+        current={undefined}
+        onSelect={() => {}}
+        onToggleReviewed={() => {}}
+      />
+    ))
+    expect(host.querySelector('[aria-current]')).toBeNull()
+    expect(button('Mark file as reviewed')).toBeUndefined()
   })
 })

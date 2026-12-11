@@ -24,6 +24,15 @@ describe('shortcutGroups', () => {
     expect(labels('image')).not.toContain('Diff, Read or Changes view of the current file (changes)')
   })
 
+  it('lists the focus mode keys of changes in markdown only', () => {
+    expect(labels('markdown', 'focus mode')).toEqual([
+      'Focus mode on or off (changes)',
+      'Previous, next step in focus mode (changes)',
+      'Mark the file as reviewed and go on, in focus mode (changes)'
+    ])
+    expect(labels('pdf', 'focus mode')).toEqual([])
+  })
+
   it('lists the note stepping keys in every mode', () => {
     for (const kind of ['image', 'url', 'pdf', 'video', 'markdown']) {
       expect(labels(kind)).toContain('Next, previous note')

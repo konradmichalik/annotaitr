@@ -102,7 +102,7 @@ few words naming the passage: "fixed `#a3f19c2e` (intro wording), left
 no handle, refer to that annotation by its number and quoted text instead, and
 never invent one.
 
-If the feedback ends with a `Session:` line (every mode, `annotaitr changes`
+If the feedback has a `Session:` line (every mode, `annotaitr changes`
 included), answer each mark that carries a handle after applying the changes: run one `annotaitr reply --session <id> --to
 <handle> --status <status> --text "..."` per handle, with the handle quoted
 from the feedback and `<status>` one of `applied`, `partial`, `declined`,
@@ -120,6 +120,8 @@ In both shapes: if the output shows `APPROVED:`, the target was approved with
 no changes needed — confirm and stop. If it shows `APPROVED WITH NOTES:`, it
 was approved as-is but carries annotations; do **not** make changes, read the
 notes as context, and stop.
+
+If the output ends with `Reply in <language>.`, write your `annotaitr reply` texts and your answers in the chat in that language. It does not apply to commit messages, which keep the repository's language and conventions.
 
 ## Re-review loop
 

@@ -39,6 +39,8 @@ export function highlightMatches(container, query) {
     acceptNode(node) {
       if (node.parentElement?.closest('mark')) { return NodeFilter.FILTER_REJECT }
       if (node.parentElement?.closest(SKIP_SELECTOR)) { return NodeFilter.FILTER_REJECT }
+      // Text hidden by CSS, such as the other steps of focus mode, would count as a match nobody can see.
+      if (node.parentElement?.checkVisibility?.() === false) { return NodeFilter.FILTER_REJECT }
       return NodeFilter.FILTER_ACCEPT
     }
   })

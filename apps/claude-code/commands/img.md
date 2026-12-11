@@ -174,9 +174,11 @@ but left annotations. Do **not** make changes. Read the notes, acknowledge
 them, and stop. They are context for your understanding, not change
 requests.
 
+If the output ends with `Reply in <language>.`, write your `annotaitr reply` texts and your answers in the chat in that language. It does not apply to commit messages, which keep the repository's language and conventions.
+
 ### Reply per mark
 
-If the feedback ends with a `Session:` line, answer every mark that carries a
+If the feedback has a `Session:` line, answer every mark that carries a
 handle once the changes are applied. Run one `annotaitr reply` per handle,
 quoting the handle from the feedback. A mark without a handle cannot receive a
 reply:

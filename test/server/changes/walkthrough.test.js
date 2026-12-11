@@ -197,8 +197,11 @@ describe('hunk lines', () => {
     expect(at).toBeLessThan(md.indexOf('@@ -20,2'))
   })
 
-  it('keeps one diff block per file when no hunk line is given', () => {
-    expect(build({}).split('````diff a.js').length).toBe(2)
+  it('gives every hunk its own diff block when no hunk line is given, one step each in focus mode', () => {
+    const [, first, second] = build({}).split('````diff a.js\n')
+    expect(first.startsWith('@@ -1,2 +1,2 @@ function a()')).toBe(true)
+    expect(first).not.toContain('@@ -20,2')
+    expect(second.startsWith('@@ -20,2 +20,3 @@ function b()')).toBe(true)
   })
 
   it('makes agent text inert like every other line', () => {

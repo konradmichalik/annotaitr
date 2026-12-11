@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import express from 'express'
 import { config } from './config.js'
 import { pruneOutputFolders } from './outputFolders.js'
+import { createAgentLanguageRouter } from './agentLanguageRoute.js'
 
 const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]'])
 const WILDCARD_HOSTS = new Set(['0.0.0.0', '::'])
@@ -150,6 +151,7 @@ export async function startAnnotatorServer({ bundleDir, htmlContent = null, stat
     resolveDecision(value)
   }
 
+  app.use(createAgentLanguageRouter())
   mountRoutes(app, { safeResolve })
 
   // Start server — port 0 lets the OS assign a free port instantly; an

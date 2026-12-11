@@ -20,7 +20,8 @@ describe('claude-code plugin manifest', () => {
   it('has /annotaitr:changes open the walkthrough and gate the commit on the decision', () => {
     const content = readFileSync('apps/claude-code/commands/changes.md', 'utf-8')
     expect(content).toContain('annotaitr changes --origin claude-code --explain <explain.json path>')
-    expect(content).toContain('git rev-parse --git-path annotaitr')
+    expect(content).toContain('annotaitr changes --prepare')
+    expect(content).toContain('Reply in <language>.')
     expect(content).toContain('Do not commit, push or open a pull request before the user approves.')
   })
 

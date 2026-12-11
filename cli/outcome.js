@@ -1,5 +1,6 @@
 import { openBrowser } from '../server/core/browser.js'
 import { withLifecycle } from '../server/core/lifecycle.js'
+import { withCurrentReplyLine } from '../server/core/agentLanguage.js'
 import { recordSession } from './session.js'
 import { formatRepliesOnlyHeader } from '../server/core/session/repliesFormat.js'
 import { formatRepliesSection } from '../server/image/common/repliesSection.js'
@@ -31,7 +32,7 @@ export async function handleOutcome(server, decision, buildOutput) {
       : `Decision: Feedback with ${decision.annotationCount} annotation(s)\n`
   )
 
-  process.stdout.write(buildOutput(), () => {
+  process.stdout.write(withCurrentReplyLine(buildOutput()), () => {
     server.shutdown()
     process.exit(0)
   })

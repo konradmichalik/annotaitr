@@ -17,7 +17,7 @@ Stdout is the contract with the calling agent:
 
 - `index.js`: CLI entry, dispatches to a mode runner
 - `cli/`: argument parsing (`args.js`), mode detection (`detect.js`), help text, one runner per target kind (`markdown.js`, `image.js`, `video.js`, `document.js`), the stdout output on a decision (`outcome.js`), review session handling (`session.js`), the `reply` subcommand (`reply.js`) and the `changes` subcommand (`changes.js`)
-- `server/core/`: mode-agnostic Express bootstrap, config (`ANNOTAITR_*` environment variables), browser opening, signal handling and review sessions (`session/`: session files and agent replies)
+- `server/core/`: mode-agnostic Express bootstrap, config (`ANNOTAITR_*` environment variables), browser opening, signal handling, review sessions (`session/`: session files and agent replies) and the agent language (`agentLanguage.js`, kept in `annotaitr/settings.json` in the user config directory, `ANNOTAITR_LANGUAGE` overrides it)
 - `server/markdown/`: markdown mode API routes, feedback formatting and file loading, and for review sessions where last round's notes are now (`anchorThreads.js`) and what a decision records (`sessionDecision.js`)
 - `server/changes/`: the `changes` walkthrough, rendered in markdown mode: reading the diff from git (`git.js`), building the walkthrough from the diff and the agent's explanation (`walkthrough.js`) and the whole-file route (`routes.js`)
 - `server/image/`: image mode, split into `common/` (rendering, feedback basics, element matching, transcription, config) and one folder per target kind: `still/` (image file, URL capture, clipboard), `video/` and `document/` (PDF)

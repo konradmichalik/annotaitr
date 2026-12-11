@@ -1,8 +1,11 @@
 import { useId } from 'react'
 import { revealSymbol, symbolLabel } from '../../utils/symbols.js'
 
-/** The symbols that changed in a file, found by parsing it, each a button that goes to its lines in the diff. */
-export function SymbolRow({ entry }) {
+/**
+ * The symbols that changed in a file, found by parsing it, each a button that goes to its lines in the diff.
+ * `onReveal` lets focus mode open the step that holds the lines first.
+ */
+export function SymbolRow({ entry, onReveal = revealSymbol }) {
   const labelId = useId()
   return (
     <div className="change-symbols">
@@ -16,7 +19,7 @@ export function SymbolRow({ entry }) {
                 type="button"
                 className="change-symbol"
                 aria-label={label}
-                onClick={(event) => revealSymbol(event.currentTarget.closest('.change-file'), item)}
+                onClick={(event) => onReveal(event.currentTarget.closest('.change-file'), item)}
               >
                 <span className="change-symbol-sign" aria-hidden="true">{sign}</span>
                 {text}

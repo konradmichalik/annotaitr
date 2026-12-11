@@ -16,6 +16,8 @@ Usage:
                                Review the uncommitted changes, or with --base the
                                whole branch against its merge base with <ref>,
                                with the agent's explanation from <file>
+  annotaitr changes --prepare  Print where to write the explanation (explain.json),
+                               and the language to write it in when one is set
 
 Which mode runs is auto-detected from the target:
   - no target                  reads an image from the clipboard (macOS only)
@@ -62,6 +64,8 @@ Environment:
   ANNOTAITR_WHISPER_BIN      Image mode: whisper.cpp binary (default: whisper-cli)
   ANNOTAITR_WHISPER_LANG     Image mode: voice note language, e.g. de (default: auto)
   ANNOTAITR_FEEDBACK_NOTES   Markdown mode: JSON string or file path for feedback notes
+  ANNOTAITR_LANGUAGE         Language the agent writes its explanation and replies in,
+                             overrides the Agent language setting
   (MD_ANNOTATOR_* still works as a deprecated fallback)
 
 Examples:

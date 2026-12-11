@@ -250,7 +250,7 @@ Session gone builds its exports in the browser, since the server has stopped: th
 ## Settings
 
 - Sections in a left column: General, Markdown, Shortcuts, About. Changes apply immediately. The footer only holds `Reset to defaults`.
-- General: Theme (Light, Dark, System as preview tiles), Close tab after a decision (Never, Now, 3 s, 5 s), Keep drafts (markdown only, the image modes keep no drafts), Tool hints.
+- General: Theme (Light, Dark, System as preview tiles), Close tab after a decision (Never, Now, 3 s, 5 s), Keep drafts (markdown only, the image modes keep no drafts), Tool hints, Agent language (free text with suggestions, saved by the server in the user config file rather than the cookie, read-only while `ANNOTAITR_LANGUAGE` sets it; an invalid value shows its error under the field, linked with `aria-describedby`).
 - Markdown: content width, font size, starting mode, load remote images.
 - Shortcuts: a searchable list grouped by Tools, Notes, Pages or Timeline, Review; markdown, changes and code add Search, still images and web pages have View for zoom. It lists only the keys of the open mode and opens directly with `?`.
 
@@ -262,6 +262,8 @@ Session gone builds its exports in the browser, since the server has stopped: th
 | `V` `L` | Select text, Lines (changes and code; `V` is Select text as in Markdown) |
 | `J` `K` | Next and previous file (changes) |
 | `P` | Diff, Read or Changes view of the current markdown file (changes) |
+| `F` | Focus mode on or off (changes) |
+| `←` `→`, `R` | Previous and next step, mark the file as reviewed and go on (changes, focus mode) |
 | `⌫` | Remove, in a composer nothing was typed into or on a markdown selection |
 | `G` | General comment |
 | `⌘↵` | Save note, submit the open dialog |

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { isComposing } from '../utils/viewerDom.js'
 
 // Hold Shift to temporarily toggle pinpoint mode
 // (Alt is reserved for insertion mode)
@@ -24,7 +25,7 @@ export function useShiftHeld() {
       if (e.repeat) {return}
       const tag = document.activeElement?.tagName?.toLowerCase()
       if (tag === 'textarea' || tag === 'input') {return}
-      if (document.querySelector('.annotation-toolbar, .comment-popover')) {return}
+      if (isComposing()) {return}
       timer = setTimeout(() => setShiftHeld(true), HOLD_DELAY_MS)
     }
     const handleKeyUp = (e) => {

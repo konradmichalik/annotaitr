@@ -18,9 +18,15 @@ any diff anywhere: annotaitr reads it from git itself.
 
 ### 2. Write the explanation
 
-Write a JSON file to `$(git rev-parse --git-path annotaitr)/explain.json`,
-inside the git directory, so it is never committed. Create the directory if
-needed.
+Run `annotaitr changes --prepare`. Its first line is the path to write the
+explanation to, `explain.json` inside the git directory, so it is never
+committed. The directory already exists. If it prints a second line,
+`Write the explanation in <language>.`, write every text of the explanation
+(title, summary, group titles and reasons, file and hunk lines, focus reasons)
+in that language. The `commit` message keeps the repository's language and
+conventional commits.
+
+Write a JSON file to that path:
 
 ```json
 {
@@ -99,6 +105,8 @@ The output may start with a note before the decision:
 - Annotation feedback: revise, then present again (step 5). Do not commit.
 - No output and exit code 1, with `No decision made.` on stderr: the user closed the tab or interrupted the review without deciding. That is not an approval. Do not commit and do not present again, ask what they want instead.
 
+If the output ends with `Reply in <language>.`, write your `annotaitr reply` texts and your answers in the chat in that language. It does not apply to commit messages, which keep the repository's language and conventions.
+
 Each feedback heading names the note's number and where it points, and
 says `Remove ·` in front of it for a removal. A note on the diff names the file and the line in it:
 `## 3. Text (new Lines 43-49 in src/Foo.php) [#a3f19c2e]`. `new`
@@ -124,7 +132,7 @@ plus a few words naming the passage, as in "fixed `#a3f19c2e` (cache key)".
 
 ### 5. Present again
 
-The feedback ends with a `Session:` line. After the changes, answer each
+The feedback has a `Session:` line. After the changes, answer each
 handle with one `annotaitr reply --session <id> --to <handle> --status <status>
 --text "..."`, `<status>` one of `applied`, `partial`, `declined`, `deferred`
 or `question`; the text says what changed, what is left, why you declined,

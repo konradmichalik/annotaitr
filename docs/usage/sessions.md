@@ -3,7 +3,8 @@
 Every review remembers its rounds in a session, so an agent can answer every
 mark and the next round can show those answers: an image, URL, video or PDF,
 a set of Markdown or plain-text files, and `annotaitr changes`. Every decision with at
-least one mark ends with a line naming the session:
+least one mark ends with a line naming the session, followed only by the
+[reply language line](../usage.md#agent-language) when one is set:
 
 ```text
 Session: 2f8c1a9e04b7 (round 1). Reply per mark with: annotaitr reply --session 2f8c1a9e04b7 --to <handle> --status applied|partial|declined|deferred|question --text "…"

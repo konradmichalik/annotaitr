@@ -4,6 +4,8 @@ import { Logo } from './Logo.jsx'
 import { CloseIcon } from './CloseIcon.jsx'
 import { SettingRow, SegmentedControl, Toggle, ThemeTiles } from './SettingsControls.jsx'
 import { ShortcutList } from './ShortcutList.jsx'
+import { AgentLanguageSetting } from './AgentLanguageSetting.jsx'
+import { saveAgentLanguage } from '../utils/agentLanguage.js'
 import { useModalDismiss } from '../hooks/useModalDismiss.js'
 import { trapTab } from '../utils/focusTrap.js'
 import { KIND_LABELS } from '../utils/shortcuts.js'
@@ -18,7 +20,7 @@ const CLOSE_OPTIONS = [
   { value: '5', label: '5 s' }
 ]
 
-function GeneralSection({ settings, updateSetting, drafts, tips }) {
+function GeneralSection({ settings, updateSetting, drafts, tips, languageKey, resetError }) {
   return (
     <div className="settings-section-body">
       <ThemeTiles value={settings.theme} onChange={(v) => updateSetting('theme', v)} />
@@ -33,6 +35,7 @@ function GeneralSection({ settings, updateSetting, drafts, tips }) {
       <SettingRow id="setting-hints" label="Tool hints" description={tips ? 'First-run tips and the help line in the status bar' : 'The help line in the status bar'}>
         <Toggle id="setting-hints" checked={settings.toolHints} onChange={(v) => updateSetting('toolHints', v)} />
       </SettingRow>
+      <AgentLanguageSetting key={languageKey} error={resetError} />
     </div>
   )
 }
@@ -75,6 +78,15 @@ function SettingsDialog({
     { id: 'about', label: 'About' }
   ]
   const [active, setActive] = useState(initialSection)
+  const [languageKey, setLanguageKey] = useState(0)
+  const [resetError, setResetError] = useState(null)
+  // The agent language lives on the server, so the reset clears it there and the row reads it again; ANNOTAITR_LANGUAGE keeps it.
+  const resetAll = async () => {
+    resetSettings()
+    const result = await saveAgentLanguage('')
+    setResetError(result.error ?? null)
+    setLanguageKey((n) => n + 1)
+  }
   const dialogRef = useRef(null)
   const searchRef = useRef(null)
 
@@ -105,7 +117,7 @@ function SettingsDialog({
 
   const current = sections.find((section) => section.id === active) ?? sections[0]
   const props = { settings, updateSetting }
-  let body = <GeneralSection {...props} drafts={drafts} tips={kind === 'markdown'} />
+  let body = <GeneralSection {...props} drafts={drafts} tips={kind === 'markdown'} languageKey={languageKey} resetError={resetError} />
   if (current.render) { body = current.render(props) }
   if (current.id === 'shortcuts') { body = <ShortcutList kind={kind} searchRef={searchRef} /> }
   if (current.id === 'about') { body = <AboutSection /> }
@@ -161,7 +173,7 @@ function SettingsDialog({
           </div>
           <div className="settings-footer">
             <span className="settings-footer-note">Changes apply right away</span>
-            <button type="button" className="settings-reset" onClick={resetSettings}>Reset to defaults</button>
+            <button type="button" className="settings-reset" onClick={resetAll}>Reset to defaults</button>
           </div>
         </div>
       </div>
