@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { isPlainKeyPress } from '../../../shared/utils/keys.js'
+import { isComposing } from '../utils/viewerDom.js'
 
 const MODES_BY_KEY = { v: 'select', c: 'pinpoint' }
 
@@ -15,7 +16,7 @@ export function useModeShortcuts({ disabled, onChange }) {
     if (disabled) { return }
     const handleKeyDown = (event) => {
       const mode = modeForKey(event)
-      if (!mode || document.querySelector('.annotation-toolbar, .comment-popover')) { return }
+      if (!mode || isComposing()) { return }
       event.preventDefault()
       onChange(mode)
     }

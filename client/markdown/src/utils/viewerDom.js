@@ -7,6 +7,9 @@ import { markIndex } from '../../../shared/utils/intents.js'
  * The selector of a rendered block. A Read view block id holds its file's
  * path, so quotes, backslashes and line breaks are escaped for the attribute.
  */
+/** The selection bar or a comment box is open: letters and arrows belong to it. */
+export const isComposing = () => document.querySelector('.annotation-toolbar, .comment-popover') !== null
+
 export function blockSelector(id) {
   return `[data-block-id="${String(id).replace(/["\\]/g, '\\$&').replace(/\n/g, '\\a ')}"]`
 }
