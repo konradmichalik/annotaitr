@@ -94,6 +94,10 @@ test('focus mode steps from the overview through every hunk to the closing step 
     const closing = page.getByRole('region', { name: 'End of the walkthrough' })
     await expect(closing).toContainText('Files reviewed1 of 2')
     await expect(page.locator('.changed-files-nav [aria-current]')).toHaveCount(0)
+    // K on the closing step goes back to the last file, not to the overview.
+    await page.keyboard.press('k')
+    await expect(stepCount(page)).toHaveText('Step 4 of 5')
+    await steps.getByRole('button', { name: 'Next', exact: true }).click()
     await closing.getByRole('button', { name: 'other.js' }).click()
     await expect(stepCount(page)).toHaveText('Step 4 of 5')
 
@@ -128,6 +132,7 @@ test('a note written in focus mode goes out like one from the document, and its 
     await page.keyboard.press('ArrowRight')
     const card = page.getByRole('region', { name: 'cache.js' })
     const added = card.locator('.diff-add').first()
+    await added.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     const rect = await added.boundingBox()
     await page.mouse.move(rect.x + 90, rect.y + rect.height / 2)
     await page.mouse.down()
@@ -147,9 +152,23 @@ test('a note written in focus mode goes out like one from the document, and its 
     await page.locator('.note-card-select').first().click()
     await expect(stepCount(page)).toHaveText('Step 2 of 5')
 
+    // Editing it from the source view returns to the preview on its step.
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await page.getByRole('button', { name: 'Source', exact: true }).click()
+    await page.getByRole('button', { name: 'Edit annotation' }).first().click()
+    await expect(stepCount(page)).toHaveText('Step 2 of 5')
+    await page.keyboard.press('Escape')
+
     // A note in a file the filter hides clears the filter to open its step.
     await page.getByRole('searchbox', { name: 'Filter changed files' }).fill('other')
     await expect(stepCount(page)).toHaveText('Step 2 of 3')
+    await expect(page.locator('.focus-bar [role="status"]')).toHaveText('Step 2 of 3, other.js')
+    // K skips the files the filter hides.
+    await page.getByRole('searchbox', { name: 'Filter changed files' }).blur()
+    await page.keyboard.press('k')
+    await expect(stepCount(page)).toHaveText('Step 1 of 3')
+    await page.keyboard.press('ArrowRight')
     await page.locator('.note-card-select').first().click()
     await expect(stepCount(page)).toHaveText('Step 2 of 5')
     await expect(page.getByRole('searchbox', { name: 'Filter changed files' })).toHaveValue('')
@@ -159,4 +178,64 @@ test('a note written in focus mode goes out like one from the document, and its 
     expect(cli.stdout()).toMatch(/## 1\. Text \(new Line 1 in cache\.js\) \[#[0-9a-f]{8}\]/)
     expect(cli.stdout()).toContain('> Name the workspace')
   })
+})
+
+test('in focus mode the search finds only what the step shows', async ({ page }) => {
+  await open(page, async () => {
+    await page.keyboard.press('f')
+    await page.keyboard.press('ArrowRight')
+    await expect(stepCount(page)).toHaveText('Step 2 of 5')
+    await page.keyboard.press('ControlOrMeta+f')
+    const search = page.getByLabel('Search in document')
+    const count = page.locator('.search-count')
+    // The count shows the last search until the next one ran, so a found query goes between the misses.
+    await search.fill('workspace')
+    await expect(count).toHaveText(/^1 of \d+$/)
+    await search.fill('Bumps the other')
+    await expect(count).toHaveText('No results')
+    await search.fill('workspace')
+    await expect(count).toHaveText(/^1 of \d+$/)
+    await search.fill('scoped')
+    await expect(count).toHaveText('No results')
+  })
+})
+
+test('locating a note of the last round opens its step', async ({ page }) => {
+  const sessions = await mkdtemp(join(tmpdir(), 'annotaitr-focus-sessions-'))
+  const env = { ANNOTAITR_SESSION_DIR: join(sessions, 'store') }
+  try {
+    await withRepo(async ({ dir, explain }) => {
+      const args = ['changes', '--origin', 'claude-code', '--explain', explain]
+      const first = startCli(args, env, { cwd: dir })
+      await page.goto(await first.url)
+      await expect(page.getByRole('region', { name: 'Overview' })).toContainText('Key the cache per workspace')
+      await page.keyboard.press('f')
+      await page.getByRole('navigation', { name: 'Changed files' }).getByRole('button', { name: /^other\.js/ }).click()
+      await expect(stepCount(page)).toHaveText('Step 4 of 5')
+      const added = page.getByRole('region', { name: 'other.js' }).locator('.diff-add').first()
+      await added.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      const rect = await added.boundingBox()
+      await page.mouse.move(rect.x + 90, rect.y + rect.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(rect.x + 200, rect.y + rect.height / 2, { steps: 4 })
+      await page.mouse.up()
+      await page.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Comment' }).click()
+      await page.getByRole('dialog', { name: 'Comment on selection' }).getByRole('textbox', { name: 'Comment on selection' }).fill('Why two')
+      await page.keyboard.press('ControlOrMeta+Enter')
+      await page.getByRole('button', { name: /^Send feedback/ }).first().click()
+      await first.exited
+
+      const second = startCli(args, env, { cwd: dir })
+      try {
+        await page.goto(await second.url)
+        await expect(stepCount(page)).toHaveText('Step 1 of 5')
+        await page.getByRole('region', { name: /Round 1 replies/ }).locator('button', { hasText: 'Why two' }).first().click()
+        await expect(stepCount(page)).toHaveText('Step 4 of 5')
+      } finally {
+        if (second.child.exitCode === null) { second.child.kill() }
+      }
+    })
+  } finally {
+    await rm(sessions, { recursive: true, force: true })
+  }
 })

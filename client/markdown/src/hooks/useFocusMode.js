@@ -48,12 +48,15 @@ export function useFocusMode({ sections, isShown, on, setOn, available, markRevi
   const index = resolveStep(steps, allSteps, key)
   const step = steps[index] ?? null
   const active = Boolean(on && available && sections)
+  // The step last announced, so a step the filter moves to is announced too, and one a key press opened only once.
+  const announced = useRef(null)
 
   const go = useCallback((next) => {
     const target = steps[next]
     if (!target) { return }
     const before = document.activeElement
     setKey(target.key)
+    announced.current = target.key
     setAnnouncement(`Step ${next + 1} of ${steps.length}, ${stepName(target)}`)
     document.querySelector('.viewer-container')?.scrollTo?.({ top: 0 })
     requestAnimationFrame(() => keepFocusFrom(before))
@@ -100,9 +103,16 @@ export function useFocusMode({ sections, isShown, on, setOn, available, markRevi
     const blockId = topmostBlockId()
     const found = Math.max(blockId ? stepOfBlock(steps, sections, blockId) : -1, 0)
     setKey(steps[found]?.key ?? null)
+    announced.current = steps[found]?.key ?? null
     if (steps[found]) { setAnnouncement(`Focus mode, step ${found + 1} of ${steps.length}, ${stepName(steps[found])}`) }
     setOn(true)
   }, [available, on, setOn, step, steps, sections])
+
+  useEffect(() => {
+    if (!active || !step || step.key === announced.current) { return }
+    announced.current = step.key
+    setAnnouncement(`Step ${index + 1} of ${steps.length}, ${stepName(step)}`)
+  }, [active, step, index, steps.length])
 
   const latest = useRef({})
   latest.current = { active, available, index, toggle, go, markAndNext }

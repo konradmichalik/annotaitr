@@ -21,7 +21,7 @@ import { getTextStats } from './utils/textStats.js'
 import { UpdateBanner } from '../../shared/components/UpdateBanner.jsx'
 import { FilesSection, MarkReviewedButton } from './components/FilesSection.jsx'
 import { useChangesReview } from './hooks/useChangesReview.js'
-import { useChangesNavigation } from './hooks/useChangesNavigation.js'
+import { PAST_LAST, useChangesNavigation } from './hooks/useChangesNavigation.js'
 import { useChangedFilesFilter } from './hooks/useChangedFilesFilter.js'
 import { useFocusMode } from './hooks/useFocusMode.js'
 import { FocusBar, FocusClosing, FocusStepNav } from './components/FocusView.jsx'
@@ -76,9 +76,10 @@ function getInitialTocCollapsed() {
   return getItem('md-annotator-toc-collapsed') === 'true'
 }
 
-// "2 annotations and 1 reply", leaving out what is zero.
-// The closing step lies past every file, so no tree entry is current.
+// The closing step lies past every file, so no tree entry is current and K goes back to the last file.
 const focusCurrent = (step) => step?.kind === 'closing' ? undefined : step?.path ?? null
+const focusFollowed = (step) => step?.kind === 'closing' ? PAST_LAST : step?.path ?? null
+// "2 annotations and 1 reply", leaving out what is zero.
 const decisionTitle = (notes, replies) => [notes > 0 && plural(notes, 'annotation'), replies > 0 && plural(replies, 'reply', 'replies')].filter(Boolean).join(' and ')
 
 function FileStats({ content }) {
@@ -202,17 +203,30 @@ export default function App() {
     closeRepoFile()
     if (focusActive) { focusGoToPath(path) }
   }, [closeRepoFile, focusActive, focusGoToPath])
-  const changesNav = useChangesNavigation({ sections: changeSections, expand: changesReview.expand, onCycleView: readViews.cycle, onNavigate: onChangesNavigate, followed: focusActive ? focusMode.step?.path ?? null : undefined })
+  const changesNav = useChangesNavigation({
+    sections: changeSections,
+    expand: changesReview.expand,
+    onCycleView: readViews.cycle,
+    onNavigate: onChangesNavigate,
+    followed: focusActive ? focusFollowed(focusMode.step) : undefined,
+    isShown: focusActive ? filesFilter.isShown : undefined,
+  })
   useEffect(() => { closeRepoFile() }, [selectedAnnotationId, closeRepoFile])
-  // A note picked in the panel or with N shows its Read view and, in focus mode, opens the step that shows it.
+  // A note picked in the panel or with N shows its Read view and, with focus mode on, opens the step that shows it, also from the source view.
+  const focusOn = Boolean(settings.changesFocus)
   const revealNote = useCallback((ann) => {
     const shown = readViews.reveal(ann)
-    if (!focusActive || !ann.blockId) { return shown }
+    if (!focusOn || !ann.blockId || ann.targetType === 'source') { return shown }
     const readPath = readPathOf(ann.blockId)
     const where = readPath ? focusGoToPath(readPath) : focusGoToBlock(ann.blockId)
     if (where === 'filtered') { clearFilesFilter() }
-    return where !== 'none' || shown
-  }, [readViews, focusActive, focusGoToPath, focusGoToBlock, clearFilesFilter])
+    return focusActive ? where !== 'none' || shown : shown
+  }, [readViews, focusOn, focusActive, focusGoToPath, focusGoToBlock, clearFilesFilter])
+  // A quote of the last round located in the panel opens its step first.
+  const revealBlock = useCallback((blockId) => {
+    if (!focusActive) { return }
+    if (focusGoToBlock(blockId) === 'filtered') { clearFilesFilter() }
+  }, [focusActive, focusGoToBlock, clearFilesFilter])
   const backToChanges = useCallback(() => {
     const path = repoFilePath
     setRepoFilePath(null)
@@ -517,7 +531,7 @@ export default function App() {
     setViewMode('preview')
   }, [files, handleSelectFile, setViewMode])
   const locateThread = usePreviousHighlights({
-    threads: previous.threads, path: filePath, blocks, enabled: effectiveViewMode === 'preview' && !submitted, showFile: showThreadFile,
+    threads: previous.threads, path: filePath, blocks, enabled: effectiveViewMode === 'preview' && !submitted, showFile: showThreadFile, revealBlock,
   })
 
   const handleOpenSearch = useCallback(() => {

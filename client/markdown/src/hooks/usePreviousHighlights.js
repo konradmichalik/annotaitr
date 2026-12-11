@@ -8,8 +8,12 @@ const SETTLE_MS = 200
 
 const viewer = () => document.querySelector('.viewer-article')
 
-function scrollToThread(blocks, thread) {
-  flashElement(previousQuoteRange(viewer(), blocks, thread)?.startContainer.parentElement)
+// A quote in a hidden step of focus mode has its step opened first, then flashes once it renders.
+function scrollToThread(blocks, thread, revealBlock) {
+  const target = previousQuoteRange(viewer(), blocks, thread)?.startContainer.parentElement
+  const blockId = target?.closest('[data-block-id]')?.getAttribute('data-block-id')
+  if (blockId && revealBlock) { revealBlock(blockId) }
+  requestAnimationFrame(() => flashElement(target))
 }
 
 /**
@@ -18,9 +22,10 @@ function scrollToThread(blocks, thread) {
  * the page and this round's highlights stay untouched. Browsers without the
  * API show no highlight, the Replies tab still lists every thread.
  * Returns `locate(thread)`, which scrolls to a thread's text; a thread in
- * another file, or while the source view shows, asks `showFile(path)` first.
+ * another file, or while the source view shows, asks `showFile(path)` first,
+ * and `revealBlock(blockId)` makes its block visible.
  */
-export function usePreviousHighlights({ threads, path, blocks, enabled, showFile }) {
+export function usePreviousHighlights({ threads, path, blocks, enabled, showFile, revealBlock }) {
   const [pending, setPending] = useState(null)
 
   useEffect(() => {
@@ -42,11 +47,11 @@ export function usePreviousHighlights({ threads, path, blocks, enabled, showFile
   useEffect(() => {
     if (!pending || !enabled || pending.place.path !== path) { return }
     const timer = setTimeout(() => {
-      scrollToThread(blocks, pending)
+      scrollToThread(blocks, pending, revealBlock)
       setPending(null)
     }, SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [pending, enabled, path, blocks])
+  }, [pending, enabled, path, blocks, revealBlock])
 
   return useCallback((thread) => {
     if (thread.anchor === 'orphan' || !thread.place?.path) { return }
