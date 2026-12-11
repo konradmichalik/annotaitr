@@ -9,6 +9,7 @@
  * Environment variables:
  *   ANNOTAITR_PORT    - Port or inclusive range, e.g. 3000 or 3000-3010
  *   ANNOTAITR_BROWSER - Custom browser application
+ *   ANNOTAITR_LANGUAGE - Language the agent replies in, overrides the setting
  *   (MD_ANNOTATOR_* still works as a deprecated fallback)
  */
 
@@ -21,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { buildMarkdownServer } from "../../server/markdown/adapter.js";
 import { formatApprovalOutput } from "../../server/markdown/feedback.js";
 import { openBrowser } from "../../server/core/browser.js";
+import { withCurrentReplyLine } from "../../server/core/agentLanguage.js";
 
 // Load HTML content at runtime
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -83,10 +85,10 @@ export const MdAnnotatorPlugin: Plugin = async (ctx) => {
           }
 
           if (result.approved) {
-            return formatApprovalOutput(result);
+            return withCurrentReplyLine(formatApprovalOutput(result));
           }
 
-          return result.feedback || "No feedback provided.";
+          return withCurrentReplyLine(result.feedback || "No feedback provided.");
         },
       }),
     },
