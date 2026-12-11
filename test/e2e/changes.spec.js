@@ -241,6 +241,8 @@ async function selectText(page, selector, text) {
     while (walker.nextNode()) {
       const index = walker.currentNode.textContent.indexOf(wanted)
       if (index === -1) { continue }
+      // A drag only ever selects what is on screen, and a selection out of view closes its toolbar.
+      el.scrollIntoView({ block: 'center' })
       const range = document.createRange()
       range.setStart(walker.currentNode, index)
       range.setEnd(walker.currentNode, index + wanted.length)
