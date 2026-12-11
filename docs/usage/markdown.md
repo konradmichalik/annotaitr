@@ -92,6 +92,13 @@ annotaitr changes --base main --explain explain.json
 | `--explain <file>` | The agent's explanation, see below. Without it every file is shown as not explained |
 | `--origin`, `--feedback-notes` | As for Markdown files |
 | `--session <id>`, `--new-session` | As for every [review session](sessions.md). A session belongs to the repository, branch and comparison, so it survives new commits on the branch |
+| `--prepare` | Open nothing: print the path to write `explain.json` to, inside the git directory, and create its directory. With an [agent language](../usage.md#agent-language) set, a second line follows: `Write the explanation in <language>.` Outside a git repository it fails like `annotaitr changes` |
+
+```bash
+$ annotaitr changes --prepare
+/path/to/repo/.git/annotaitr/explain.json
+Write the explanation in German.
+```
 
 The explanation is a JSON object, every field optional:
 

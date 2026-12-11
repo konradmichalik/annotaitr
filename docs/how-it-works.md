@@ -88,7 +88,7 @@ The decision dialog offers two approvals. **Approve** discards the notes after o
 
 ## The review loop
 
-The CLI blocks until a decision is made, prints it to stdout and exits (see [exit codes](usage.md#output-and-exit-codes)). The agent applies the changes and reopens the annotator on the same target. Markdown mode's `--feedback-notes` shows what changed since the last submission.
+The CLI blocks until a decision is made, prints it to stdout and exits (see [exit codes](usage.md#output-and-exit-codes)). With an [agent language](usage.md#agent-language) set, the output ends with `Reply in <language>.`, the one way the setting reaches the agent's replies. The agent applies the changes and reopens the annotator on the same target. Markdown mode's `--feedback-notes` shows what changed since the last submission.
 
 A tab that stops answering its heartbeat resolves the decision as disconnected instead of hanging the CLI. `Ctrl+C` resolves it as aborted, never as an implicit approval.
 
