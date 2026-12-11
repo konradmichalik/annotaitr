@@ -87,6 +87,21 @@ describe('AgentLanguageSetting', () => {
     const describedBy = input().getAttribute('aria-describedby').split(' ')
     const error = container.querySelector(`#${describedBy[1]}`)
     expect(error.textContent).toBe('Use letters, spaces and hyphens only')
+    expect(error.getAttribute('role')).toBe('alert')
+  })
+
+  it('tries a failed save again on the next blur', async () => {
+    await render({ language: '', locked: false })
+    fetchMock.mockImplementationOnce(() => respond('Disk full', false, 500))
+    await type('Swedish')
+    await blur()
+    await blur()
+    expect(puts()).toHaveLength(2)
+  })
+
+  it('allows no more characters than the rule does', async () => {
+    await render({ language: '', locked: false })
+    expect(input().maxLength).toBe(40)
   })
 
   it('is read-only with a hint while ANNOTAITR_LANGUAGE sets it', async () => {

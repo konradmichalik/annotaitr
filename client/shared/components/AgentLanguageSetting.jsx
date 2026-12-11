@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SettingRow } from './SettingsControls.jsx'
-import { LANGUAGE_SUGGESTIONS, loadAgentLanguage, saveAgentLanguage, validateLanguage } from '../utils/agentLanguage.js'
+import { LANGUAGE_SUGGESTIONS, MAX_LENGTH, loadAgentLanguage, saveAgentLanguage, validateLanguage } from '../utils/agentLanguage.js'
 
 const ID = 'setting-agent-language'
 const DESCRIPTION = 'The agent writes its explanation and replies in it. Commit messages and this interface stay as they are. Empty lets the agent decide.'
@@ -29,20 +29,21 @@ export function AgentLanguageSetting() {
     return () => { active = false }
   }, [])
 
+  const lockedRef = useRef(locked)
+  lockedRef.current = locked
+  const needsSave = (trimmed) => !lockedRef.current && !validateLanguage(trimmed) && trimmed !== saved.current
+
   const commit = async (next) => {
     const trimmed = next.trim()
-    if (locked || validateLanguage(trimmed) || trimmed === saved.current) { return }
-    saved.current = trimmed
+    if (!needsSave(trimmed)) { return }
     const result = await saveAgentLanguage(trimmed)
-    if (result.error) { setError(result.error) }
+    if (result.error) { setError(result.error) } else { saved.current = trimmed }
   }
 
   // Closing the dialog with Esc unmounts the input without a blur, so a pending edit is saved here.
-  const lockedRef = useRef(locked)
-  lockedRef.current = locked
   useEffect(() => () => {
     const pending = latest.current.trim()
-    if (!lockedRef.current && !validateLanguage(pending) && pending !== saved.current) { saveAgentLanguage(pending) }
+    if (needsSave(pending)) { saveAgentLanguage(pending) }
   }, [])
 
   const handleChange = (event) => {
@@ -64,7 +65,7 @@ export function AgentLanguageSetting() {
           list={`${ID}-suggestions`}
           autoComplete="off"
           spellCheck={false}
-          maxLength={60}
+          maxLength={MAX_LENGTH}
           placeholder="Agent decides"
           value={value}
           readOnly={locked}
@@ -77,7 +78,7 @@ export function AgentLanguageSetting() {
         <datalist id={`${ID}-suggestions`}>
           {LANGUAGE_SUGGESTIONS.map((language) => <option key={language} value={language} />)}
         </datalist>
-        {note && <span id={noteId} className={locked ? 'settings-row-desc' : 'settings-input-error'}>{note}</span>}
+        {note && <span id={noteId} className={locked ? 'settings-row-desc' : 'settings-input-error'} role={locked ? undefined : 'alert'}>{note}</span>}
       </div>
     </SettingRow>
   )

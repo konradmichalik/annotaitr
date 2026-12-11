@@ -1,6 +1,6 @@
 import { readError } from './readError.js'
 
-const MAX_LENGTH = 40
+export const MAX_LENGTH = 40
 // Same rule as server/core/agentLanguage.js, which checks again before it saves.
 const LANGUAGE_PATTERN = /^[\p{L}\p{M}]+(?:[ -][\p{L}\p{M}]+)*$/u
 const PATH = '/api/settings/agent-language'
