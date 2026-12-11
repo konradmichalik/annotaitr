@@ -116,6 +116,8 @@ no changes needed, confirm and stop. If it shows `APPROVED WITH NOTES:`, it
 was approved as-is but carries annotations; do **not** make changes, read the
 notes as context, and stop.
 
+If the output ends with `Reply in <language>.`, write your `annotaitr reply` texts and your answers in the chat in that language. It does not apply to commit messages, which keep the repository's language and conventions.
+
 ## Re-review loop
 
 After applying all changes and replying per handle, re-open the annotator on

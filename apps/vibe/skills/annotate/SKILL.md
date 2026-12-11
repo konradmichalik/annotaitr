@@ -34,6 +34,8 @@ The command prints the result to stdout:
 - Nothing on stdout and exit code 1 (`No decision made.` on stderr) → the user
   closed the tab or interrupted the review. That is not an approval: change
   nothing and ask what they want.
+
+If the output ends with `Reply in <language>.`, write your `annotaitr reply` texts and your answers in the chat in that language. It does not apply to commit messages, which keep the repository's language and conventions.
 - Structured annotation feedback → apply the requested edits to the file(s).
   Each heading names the note's number and what it points at, such as
   `## 3. Text (Line 7) [#a3f19c2e]`. A note is a comment or a removal:
