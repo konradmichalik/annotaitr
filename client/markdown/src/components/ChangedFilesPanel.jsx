@@ -126,7 +126,8 @@ function TreeNodes({ nodes, depth, closed, onToggleFolder, renderFile }) {
 /**
  * The left sidebar of a changes walkthrough: the overview, the changed files as
  * a folder tree with their notes and review state, and Mark file as reviewed
- * for the file in view.
+ * for the file in view. `current` is null for the overview and undefined when
+ * neither the overview nor a file is in view.
  */
 export function ChangedFilesPanel({ sections, counts, reviewed, current, onSelect, onToggleReviewed, width, collapsed, repo = null, filter = null }) {
   const headingId = useId()
@@ -210,7 +211,7 @@ export function ChangedFilesPanel({ sections, counts, reviewed, current, onSelec
           <p className="changed-files-empty">{query.trim() ? `No file matches “${query}”.` : 'No files.'}</p>
         )}
       </nav>
-      {!all && current !== null && (
+      {!all && current !== null && current !== undefined && (
         <MarkReviewedButton reviewed={reviewed.has(current)} onToggle={() => onToggleReviewed(current)} />
       )}
     </aside>

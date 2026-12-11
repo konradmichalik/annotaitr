@@ -77,6 +77,8 @@ function getInitialTocCollapsed() {
 }
 
 // "2 annotations and 1 reply", leaving out what is zero.
+// The closing step lies past every file, so no tree entry is current.
+const focusCurrent = (step) => step?.kind === 'closing' ? undefined : step?.path ?? null
 const decisionTitle = (notes, replies) => [notes > 0 && plural(notes, 'annotation'), replies > 0 && plural(replies, 'reply', 'replies')].filter(Boolean).join(' and ')
 
 function FileStats({ content }) {
@@ -633,7 +635,7 @@ export default function App() {
               sections={changeSections}
               counts={changeNotes}
               reviewed={changesReview.reviewed}
-              current={focusActive ? focusMode.step?.path ?? null : changesNav.current}
+              current={focusActive ? focusCurrent(focusMode.step) : changesNav.current}
               onSelect={changesNav.select}
               filter={filesFilter}
               onToggleReviewed={(path) => changesReview.markReviewed(path, !changesReview.reviewed.has(path))}

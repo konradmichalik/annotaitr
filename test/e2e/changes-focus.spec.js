@@ -82,6 +82,7 @@ test('focus mode steps from the overview through every hunk to the closing step 
     await page.getByRole('toolbar', { name: 'Steps' }).getByRole('button', { name: 'Next', exact: true }).click()
     const closing = page.getByRole('region', { name: 'End of the walkthrough' })
     await expect(closing).toContainText('Files reviewed1 of 2')
+  await expect(page.locator('.changed-files-nav [aria-current]')).toHaveCount(0)
     await closing.getByRole('button', { name: 'other.js' }).click()
     await expect(stepCount(page)).toHaveText('Step 4 of 5')
 
