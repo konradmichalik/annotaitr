@@ -5,20 +5,22 @@ import { changeState, collectChanges, compareInfo, fullFileDiff, gitPath, listCo
 import { createChangesRouter } from '../server/changes/routes.js'
 import { collectSymbols } from '../server/changes/symbols.js'
 import { buildWalkthrough, hunksOnly, unchangedPaths } from '../server/changes/walkthrough.js'
+import { readAgentLanguage } from '../server/core/agentLanguage.js'
 import { parseArgs } from './args.js'
 import { runMarkdown } from './markdown.js'
 import { openSession } from './session.js'
 
-const CHANGES_USAGE = 'Usage: annotaitr changes [--base <ref>] [--explain <file>] [--origin <name>] [--feedback-notes <json|path>] [--session <id> | --new-session]'
+const CHANGES_USAGE = 'Usage: annotaitr changes [--base <ref>] [--explain <file>] [--origin <name>] [--feedback-notes <json|path>] [--session <id> | --new-session]\n       annotaitr changes --prepare'
 
 const OWN_OPTIONS = { '--base': 'base', '--explain': 'explain' }
 const TEXT_FIELDS = ['title', 'summary', 'commit']
 
-/** `--base` and `--explain` are read here, everything else goes through the shared parser. */
+/** `--base`, `--explain` and `--prepare` are read here, everything else goes through the shared parser. */
 export function parseChangesArgs(args) {
   const own = {}
   const rest = []
   for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--prepare') { own.prepare = true; continue }
     const key = OWN_OPTIONS[args[i]]
     if (!key) { rest.push(args[i]); continue }
     if (args[i + 1] === undefined || args[i + 1].startsWith('--')) { return { error: `${args[i]} requires a value` } }
@@ -31,7 +33,7 @@ export function parseChangesArgs(args) {
   if (shared.targets.length > 0) { return { error: `Unexpected argument: ${shared.targets[0]}` } }
   return {
     base: own.base ?? null, explain: own.explain ?? null, origin: shared.origin, feedbackNotes: shared.feedbackNotes,
-    sessionId: shared.sessionId, newSession: shared.newSession
+    sessionId: shared.sessionId, newSession: shared.newSession, prepare: own.prepare === true
   }
 }
 
@@ -112,6 +114,28 @@ async function fingerprint(root, base) {
 }
 
 /**
+ * Where the agent writes explain.json, inside the git directory so it is never
+ * committed, and the language to write it in when the user set one.
+ */
+export async function prepareExplain({ cwd = process.cwd(), env = process.env } = {}) {
+  let root
+  try {
+    root = await repoRoot(cwd)
+  } catch {
+    return { error: 'Not inside a git repository' }
+  }
+  try {
+    const dir = await gitPath(root, 'annotaitr')
+    await mkdir(dir, { recursive: true })
+    const { language } = readAgentLanguage({ env })
+    const languageLine = language ? `Write the explanation in ${language}.\n` : ''
+    return { output: `${join(dir, 'explain.json')}\n${languageLine}` }
+  } catch (err) {
+    return { error: `Could not prepare the explanation: ${err.message}` }
+  }
+}
+
+/**
  * Writes the walkthrough into the git directory and returns its path, with
  * what decisionNote needs to check it at the decision, or `{ output }` when
  * there is nothing to review.
@@ -179,6 +203,7 @@ export async function runChanges(args) {
   const parsed = parseChangesArgs(args)
   if (parsed.help) { return { output: `${CHANGES_USAGE}\n` } }
   if (parsed.error) { return { error: `${parsed.error}\n${CHANGES_USAGE}` } }
+  if (parsed.prepare) { return prepareExplain() }
   const prepared = await prepareWalkthrough(parsed)
   if (prepared.error || prepared.output) { return prepared }
   // The walkthrough holds code from the working tree, so it goes as soon as the reviewer has decided.

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, writeFile, rm, realpath } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, rm, realpath, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { decisionNote, parseChangesArgs, prepareWalkthrough, validateExplanation } from '../../cli/changes.js'
+import { decisionNote, parseChangesArgs, prepareExplain, prepareWalkthrough, validateExplanation } from '../../cli/changes.js'
 
 const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }
 
@@ -140,5 +140,38 @@ describe('prepareWalkthrough', () => {
 
   it('reports a directory outside a repository', async () => {
     expect((await prepareWalkthrough({ cwd: tmpdir() })).error).toBe('Not inside a git repository')
+  })
+})
+
+describe('changes --prepare', () => {
+  let dir
+
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'annotaitr-prepare-')))
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir, env })
+  })
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('is a flag of its own', () => {
+    expect(parseChangesArgs(['--prepare'])).toMatchObject({ prepare: true })
+    expect(parseChangesArgs([])).toMatchObject({ prepare: false })
+  })
+
+  it('prints only the explain path without a language and creates its directory', async () => {
+    const { output } = await prepareExplain({ cwd: dir, env: { XDG_CONFIG_HOME: dir } })
+    expect(output).toBe(`${join(dir, '.git', 'annotaitr', 'explain.json')}\n`)
+    expect((await stat(join(dir, '.git', 'annotaitr'))).isDirectory()).toBe(true)
+  })
+
+  it('adds the language line when a language is set', async () => {
+    const { output } = await prepareExplain({ cwd: dir, env: { ANNOTAITR_LANGUAGE: 'German' } })
+    expect(output.split('\n')).toEqual([join(dir, '.git', 'annotaitr', 'explain.json'), 'Write the explanation in German.', ''])
+  })
+
+  it('fails outside a repository like changes does', async () => {
+    expect((await prepareExplain({ cwd: tmpdir(), env: {} })).error).toBe('Not inside a git repository')
   })
 })
