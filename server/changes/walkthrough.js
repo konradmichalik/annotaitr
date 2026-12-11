@@ -146,8 +146,10 @@ function fileSection(file, why, marker, placement) {
     const fence = fenceFor(hunks)
     return `${fence}diff ${quoted(file.path)}\n${hunks}\n${fence}`
   }
+  // One block per hunk, so focus mode can show a hunk on its own; the blocks join seamlessly in the document.
   if (!placement) {
-    lines.push(fenced(hunksOnly(file.diff ?? '')))
+    const hunks = splitHunks(hunksOnly(file.diff ?? ''))
+    lines.push(...(hunks.length > 0 ? hunks : ['']).map(fenced))
     return lines
   }
   placement.parts.forEach((hunk, i) => {
