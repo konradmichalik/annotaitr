@@ -140,14 +140,6 @@
   font-weight: 400;
 }
 
-.change-file-from {
-  overflow-wrap: anywhere;
-  color: var(--ink-muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-sm);
-  font-weight: 400;
-}
-
 .change-file-counts {
   flex: 0 0 auto;
   margin-right: auto;
