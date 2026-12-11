@@ -70,6 +70,7 @@ test('an agent language set in image mode is stored, shown in markdown mode and 
   await withTargets(async ({ markdown, image }) => {
     const config = await mkdtemp(join(tmpdir(), 'annotaitr-config-'))
     const env = { XDG_CONFIG_HOME: config, APPDATA: config, ANNOTAITR_LANGUAGE: '' }
+    const stored = () => readFile(join(config, 'annotaitr', 'settings.json'), 'utf-8').then(JSON.parse, () => null)
     try {
       const imageCli = startCli([image], env)
       try {
@@ -82,7 +83,6 @@ test('an agent language set in image mode is stored, shown in markdown mode and 
         await expect(page.getByText('Use letters, spaces and hyphens only')).toBeVisible()
         await field.fill('German')
         await field.blur()
-        const stored = () => readFile(join(config, 'annotaitr', 'settings.json'), 'utf-8').then(JSON.parse, () => null)
         await expect.poll(stored).toEqual({ agentLanguage: 'German' })
       } finally {
         imageCli.child.kill()
@@ -109,8 +109,22 @@ test('an agent language set in image mode is stored, shown in markdown mode and 
         await expect(field).toHaveValue('French')
         await expect(field).not.toBeEditable()
         await expect(page.getByText('Set by ANNOTAITR_LANGUAGE.', { exact: false })).toBeVisible()
+        await page.getByRole('button', { name: 'Reset to defaults' }).click()
+        await expect(field).toHaveValue('French')
       } finally {
         lockedCli.child.kill()
+      }
+
+      const resetCli = startCli([markdown], env)
+      try {
+        await page.goto(await resetCli.url)
+        await page.getByRole('button', { name: 'Settings' }).click()
+        await expect(page.getByRole('combobox', { name: 'Agent language' })).toHaveValue('German')
+        await page.getByRole('button', { name: 'Reset to defaults' }).click()
+        await expect(page.getByRole('combobox', { name: 'Agent language' })).toHaveValue('')
+        await expect.poll(stored).toEqual({})
+      } finally {
+        resetCli.child.kill()
       }
     } finally {
       await rm(config, { recursive: true, force: true })

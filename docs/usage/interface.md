@@ -142,7 +142,8 @@ no longer there, so the notes can go into the next session.
 
 The gear in the header opens the settings. Changes apply right away and are
 kept in cookies on `localhost`, so they carry over between runs and modes;
-**Reset to defaults** restores them.
+**Reset to defaults** restores them and clears the agent language, unless
+`ANNOTAITR_LANGUAGE` sets it.
 
 | Section | Setting | Values |
 | --- | --- | --- |
