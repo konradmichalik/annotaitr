@@ -13,13 +13,13 @@ const isComposing = () => document.querySelector('.annotation-toolbar, .comment-
  * The changed file in view (`null` for the overview): picked in the tree or
  * with `J` and `K`, opened if it was collapsed and scrolled to the top. `P`
  * hands the current file to `onCycleView`, which switches Diff, Read and Changes.
- * `onNavigate` runs first on every pick, for what has to give way to the walkthrough.
+ * `onNavigate(path)` runs first on every pick, for what has to give way to the walkthrough or follow it.
  */
 export function useChangesNavigation({ sections, expand, onCycleView, onNavigate }) {
   const [current, setCurrent] = useState(null)
 
   const select = useCallback((path) => {
-    onNavigate?.()
+    onNavigate?.(path)
     setCurrent(path)
     if (path !== null) { expand(path) }
     requestAnimationFrame(() => scrollToCard(path))

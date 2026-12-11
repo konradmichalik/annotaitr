@@ -30,7 +30,10 @@ const GROUPS = [
       { label: 'Pinpoint', keys: ['C'], kinds: ['markdown'] },
       { label: 'Other mode while held', keys: ['Shift'], kinds: ['markdown'] },
       { label: 'Comment at a position', keys: [ALT, 'Click'], kinds: ['markdown'] },
-      { label: 'Diff, Read or Changes view of the current file (changes)', keys: ['P'], kinds: ['markdown'] }
+      { label: 'Diff, Read or Changes view of the current file (changes)', keys: ['P'], kinds: ['markdown'] },
+      { label: 'Focus mode on or off (changes)', keys: ['F'], kinds: ['markdown'] },
+      { label: 'Previous, next step in focus mode (changes)', keys: ['←', '→'], kinds: ['markdown'] },
+      { label: 'Mark the file as reviewed and go on, in focus mode (changes)', keys: ['R'], kinds: ['markdown'] }
     ]
   },
   {

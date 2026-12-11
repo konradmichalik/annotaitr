@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { buildFileTree, filterFileTree, nameParts, FILE_PAD, FOLDER_PAD, TREE_INDENT } from '../utils/fileTree.js'
 import { CheckIcon, MarkReviewedButton } from './FilesSection.jsx'
+import { useChangedFilesFilter } from '../hooks/useChangedFilesFilter.js'
 import { DiffCounts } from './Viewer/DiffCounts.jsx'
 import { STATUS_LABEL, countFocus } from '../utils/changeSections.js'
 
@@ -127,13 +128,12 @@ function TreeNodes({ nodes, depth, closed, onToggleFolder, renderFile }) {
  * a folder tree with their notes and review state, and Mark file as reviewed
  * for the file in view.
  */
-export function ChangedFilesPanel({ sections, counts, reviewed, current, onSelect, onToggleReviewed, width, collapsed, repo = null }) {
+export function ChangedFilesPanel({ sections, counts, reviewed, current, onSelect, onToggleReviewed, width, collapsed, repo = null, filter = null }) {
   const headingId = useId()
   const filterId = useId()
   const filterRef = useRef(null)
-  const [scope, setScope] = useState('changes')
-  const [query, setQuery] = useState('')
-  const [onlyFocus, setOnlyFocus] = useState(false)
+  const ownFilter = useChangedFilesFilter()
+  const { scope, setScope, query, setQuery, onlyFocus, setOnlyFocus } = filter ?? ownFilter
   const [closedFolders, setClosedFolders] = useState(() => new Set())
   const toggleFolder = (path) => setClosedFolders((prev) => {
     const next = new Set(prev)

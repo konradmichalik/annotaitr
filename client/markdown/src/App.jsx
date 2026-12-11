@@ -22,6 +22,10 @@ import { UpdateBanner } from '../../shared/components/UpdateBanner.jsx'
 import { FilesSection, MarkReviewedButton } from './components/FilesSection.jsx'
 import { useChangesReview } from './hooks/useChangesReview.js'
 import { useChangesNavigation } from './hooks/useChangesNavigation.js'
+import { useChangedFilesFilter } from './hooks/useChangedFilesFilter.js'
+import { useFocusMode } from './hooks/useFocusMode.js'
+import { FocusBar, FocusClosing, FocusStepNav } from './components/FocusView.jsx'
+import { readPathOf } from './utils/fileVersions.js'
 import { useReadViews } from './hooks/useReadViews.js'
 import { ChangedFilesPanel } from './components/ChangedFilesPanel.jsx'
 import { RepoFileView } from './components/RepoFileView.jsx'
@@ -179,9 +183,32 @@ export default function App() {
   const repoFiles = useRepoFiles()
   const [repoFilePath, setRepoFilePath] = useState(null)
   const closeRepoFile = useCallback(() => setRepoFilePath(null), [])
-  // A file of the repository gives way to the walkthrough when a changed file is picked, with the mouse or J and K, or a note in the panel.
-  const changesNav = useChangesNavigation({ sections: changeSections, expand: changesReview.expand, onCycleView: readViews.cycle, onNavigate: closeRepoFile })
+  const filesFilter = useChangedFilesFilter()
+  const setFocusOn = useCallback((on) => updateSetting('changesFocus', on), [updateSetting])
+  const focusMode = useFocusMode({
+    sections: changeSections,
+    isShown: filesFilter.isShown,
+    on: settings.changesFocus,
+    setOn: setFocusOn,
+    available: isChanges && effectiveViewMode === 'preview' && filesFilter.scope === 'changes' && !repoFilePath,
+    markReviewed: changesReview.markReviewed,
+  })
+  const { active: focusActive, goToPath: focusGoToPath, goToBlock: focusGoToBlock } = focusMode
+  // A file of the repository gives way to the walkthrough when a changed file is picked, with the mouse or J and K, or a note in the panel; focus mode opens its first step.
+  const onChangesNavigate = useCallback((path) => {
+    closeRepoFile()
+    if (focusActive) { focusGoToPath(path) }
+  }, [closeRepoFile, focusActive, focusGoToPath])
+  const changesNav = useChangesNavigation({ sections: changeSections, expand: changesReview.expand, onCycleView: readViews.cycle, onNavigate: onChangesNavigate })
   useEffect(() => { closeRepoFile() }, [selectedAnnotationId, closeRepoFile])
+  // A note picked in the panel or with N shows its Read view and, in focus mode, opens the step that shows it.
+  const revealNote = useCallback((ann) => {
+    const shown = readViews.reveal(ann)
+    if (!focusActive || !ann.blockId) { return shown }
+    const readPath = readPathOf(ann.blockId)
+    if (readPath) { focusGoToPath(readPath) } else { focusGoToBlock(ann.blockId) }
+    return true
+  }, [readViews, focusActive, focusGoToPath, focusGoToBlock])
   const backToChanges = useCallback(() => {
     const path = repoFilePath
     setRepoFilePath(null)
@@ -331,7 +358,7 @@ export default function App() {
       setSidebarCollapsed(false)
       return
     }
-    if (isChanges && readViews.reveal(ann)) {
+    if (isChanges && revealNote(ann)) {
       setTimeout(() => viewerRef.current?.openEditToolbar(ann), 200)
       setSelectedAnnotationId(id)
       return
@@ -349,7 +376,7 @@ export default function App() {
     }
     setSelectedAnnotationId(id)
     setSidebarCollapsed(false)
-  }, [annotations, effectiveViewMode, isChanges, readViews, setViewMode])
+  }, [annotations, effectiveViewMode, isChanges, revealNote, setViewMode])
 
   const applyDraft = useCallback((restored, verb = 'Restored', note = '') => {
     viewerRef.current?.clearAllHighlights()
@@ -606,8 +633,9 @@ export default function App() {
               sections={changeSections}
               counts={changeNotes}
               reviewed={changesReview.reviewed}
-              current={changesNav.current}
+              current={focusActive ? focusMode.step?.path ?? null : changesNav.current}
               onSelect={changesNav.select}
+              filter={filesFilter}
               onToggleReviewed={(path) => changesReview.markReviewed(path, !changesReview.reviewed.has(path))}
               width={changesSidebarWidth}
               collapsed={tocCollapsed}
@@ -644,7 +672,11 @@ export default function App() {
           </>
         )}
         <RemoteImagesContext.Provider value={remoteImages.context}>
-        <div className={`viewer-wrapper canvas-surface${repoFilePath ? ' is-repo-file' : ''}`}>
+        <div className={`viewer-wrapper canvas-surface${repoFilePath ? ' is-repo-file' : ''}${focusActive ? ' is-focus-mode' : ''}`}>
+          {isChanges && changeSections && (
+            <FocusBar focus={focusMode} available={isChanges && effectiveViewMode === 'preview' && filesFilter.scope === 'changes' && !repoFilePath} onToggle={focusMode.toggle} />
+          )}
+          {focusActive && <FocusStepNav focus={focusMode} />}
           <CanvasTopbar
             shiftHeld={shiftHeld}
             pinpointMode={effectivePinpointMode}
@@ -679,7 +711,27 @@ export default function App() {
               selectedAnnotationId={selectedAnnotationId}
               crossFileSearch={crossFileSearchProps}
               toolHints={settings.toolHints}
-              changes={changeSections ? { ...changesReview, sections: changeSections, select: changesNav.select, read: readViews, noted: notedBlocks, agent: agentName(origin) ?? 'the agent' } : null}
+              changes={changeSections ? {
+                ...changesReview,
+                sections: changeSections,
+                select: changesNav.select,
+                read: readViews,
+                noted: notedBlocks,
+                agent: agentName(origin) ?? 'the agent',
+                focus: focusActive ? {
+                  step: focusMode.step,
+                  reveal: focusMode.reveal,
+                  closing: (
+                    <FocusClosing
+                      files={changeSections.files.filter(filesFilter.isShown)}
+                      reviewed={changesReview.reviewed}
+                      noteCount={totalAnnotationCount}
+                      onJump={focusGoToPath}
+                      decision={{ itemCount: decisionItemCount, title: decisionItemCount > 0 ? `Send ${decisionTitle(totalAnnotationCount, previous.replyCount)}` : 'Approve as-is', dialogOpen: decisionOpen, onPrimary: decidePrimary, onOpenDialog: openDecision }}
+                    />
+                  ),
+                } : null,
+              } : null}
             />
           )}
           {effectiveViewMode === 'source' && (
@@ -710,7 +762,7 @@ export default function App() {
           blocks={reviewBlocks}
           selectedAnnotationId={selectedAnnotationId}
           onSelect={handleSelectAnnotation}
-          onReveal={isChanges ? readViews.reveal : undefined}
+          onReveal={isChanges ? revealNote : undefined}
           onOpenNote={handleOpenNote}
           onEdit={handlePanelEdit}
           onDelete={handleDeleteAnnotation}
