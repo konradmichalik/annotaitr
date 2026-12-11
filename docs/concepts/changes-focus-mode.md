@@ -23,7 +23,7 @@ One step is one hunk together with the agent's note on it. Sequence:
 Per hunk step:
 
 - The file header (status, path, `+/-`, Whole file, Mark as reviewed) and the hunk
-- Above the hunk: the hunk note from `hunks`. Without one, the file line from `files` stands there instead
+- Above the hunk: the hunk note from `hunks`. Without one, the file line from `files` stands there instead. The file's first step shows the file line in any case, above its hunk note, so a note on it can always be reached
 - On the first visible step of a chapter (after filtering), the chapter title and `why` sit above as context. Files outside `groups` belong to the existing `Everything else` chapter
 - The changed symbols of the file are shown on the file's first step, between file header and note, as in the document
 - With neither a hunk note nor a file line, the step shows the `Not explained` marker the document uses
@@ -113,7 +113,7 @@ Focus mode:
 
 1. With Focus chosen, the canvas shows only the current step; tree, panel and header stay
 2. The first step is the overview, then one step per hunk in document order, then the closing step
-3. A hunk without its own note shows the file line; the first step of a chapter shows its title and `why`
+3. A hunk without its own note and the first hunk of a file show the file line; the first step of a chapter shows its title and `why`
 4. `←` `→` and the buttons page through the steps; "Step n of m" is correct
 5. `F` and the view switch toggle Default and Focus at any time, keeping the position in both directions
 6. The chosen view survives a reload and the next `annotaitr changes`

@@ -2,7 +2,7 @@ import { isDiffBlock } from './changeSections.js'
 
 /**
  * The steps of focus mode over a changes walkthrough: the overview, one step
- * per hunk with the agent's note on it (the file line when the hunk has none),
+ * per hunk with the agent's note on it (the file line on a file's first hunk and when the hunk has none),
  * one step for a file without hunks, then the closing step. `blockIds` are the
  * blocks a step shows; everything else of the walkthrough stays mounted but hidden.
  */
@@ -19,7 +19,11 @@ function withDescendants(ids, blocks) {
   return all
 }
 
-/** The file's top-level blocks cut into hunk parts: the texts above each diff and the diff. */
+/**
+ * The file's top-level blocks cut into hunk parts: the texts above each diff and the diff.
+ * The file line opens the first part and stands in for a missing hunk note; `anchor` is
+ * the part's first block of its own, where the document scrolls to for this step.
+ */
 function hunkParts(file) {
   const top = file.blocks.filter((b) => !b.parentId)
   const [fileLine, ...rest] = top
@@ -27,15 +31,16 @@ function hunkParts(file) {
   let pending = []
   for (const block of rest) {
     if (isDiffBlock(block)) {
-      parts.push([...(pending.length > 0 ? pending : [fileLine]), block])
+      const above = parts.length === 0 || pending.length === 0 ? [fileLine, ...pending] : pending
+      parts.push({ blocks: [...above, block], anchor: parts.length === 0 ? fileLine : (pending[0] ?? block) })
       pending = []
     } else {
       pending.push(block)
     }
   }
-  if (parts.length === 0) { return [top] }
+  if (parts.length === 0) { return [{ blocks: top, anchor: fileLine }] }
   // Text after the last hunk is not written by the walkthrough; it stays with the last hunk rather than vanish.
-  if (pending.length > 0) { parts[parts.length - 1].push(...pending) }
+  if (pending.length > 0) { parts[parts.length - 1].blocks.push(...pending) }
   return parts
 }
 
@@ -49,7 +54,8 @@ function fileSteps(file, chapter) {
     chapter,
     fileFirst: i === 0,
     fileLast: i === parts.length - 1,
-    blockIds: withDescendants(part.map((b) => b.id), file.blocks)
+    anchor: part.anchor?.id ?? null,
+    blockIds: withDescendants(part.blocks.map((b) => b.id), file.blocks)
   }))
 }
 

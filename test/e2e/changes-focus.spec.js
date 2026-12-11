@@ -65,8 +65,8 @@ test('focus mode steps from the overview through every hunk to the closing step 
     await expect(stepCount(page)).toHaveText('Step 2 of 5')
     await expect(page.getByRole('region', { name: 'Overview' })).toBeHidden()
     await expect(page.getByRole('region', { name: 'Cache key' })).toContainText('The actual fix.')
+    await expect(card).toContainText('Adds the workspace to the key.', { useInnerText: true })
     await expect(card).toContainText('The key gains the workspace.', { useInnerText: true })
-    await expect(card).not.toContainText('Adds the workspace to the key.', { useInnerText: true })
     await expect(card).not.toContainText('scoped', { useInnerText: true })
 
     // J and K go on from the file of the step, not from the last file picked in the tree.

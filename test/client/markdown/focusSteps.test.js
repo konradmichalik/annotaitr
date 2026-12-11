@@ -44,6 +44,22 @@ describe('buildFocusSteps', () => {
     expect(textOf(sections, second.blockIds)).toEqual(['Adds the guard.', expect.stringContaining('@@ -20,2 +20,3 @@')])
   })
 
+  it('keeps the file line on the first step of a file when every hunk has its own note', () => {
+    const sections = sectionsFor({ ...explanation, hunks: { 'src/cache.js': [{ line: 1, text: 'Swaps the value.' }, { line: 21, text: 'Adds the guard.' }] } })
+    const [, first, second] = buildFocusSteps(sections)
+    expect(textOf(sections, first.blockIds)).toEqual(['Keys per workspace.', 'Swaps the value.', expect.stringContaining('@@ -1,2 +1,2 @@')])
+    expect(textOf(sections, second.blockIds)).toEqual(['Adds the guard.', expect.stringContaining('@@ -20,2 +20,3 @@')])
+  })
+
+  it('anchors each step on a block of its own, not on a file line it shares with another step', () => {
+    const sections = sectionsFor({ files: explanation.files })
+    const [, first, second] = buildFocusSteps(sections)
+    const blocks = sections.files.flatMap((f) => f.blocks)
+    const contentOf = (id) => blocks.find((b) => b.id === id).content
+    expect(contentOf(first.anchor)).toBe('Keys per workspace.')
+    expect(contentOf(second.anchor)).toContain('@@ -20,2 +20,3 @@')
+  })
+
   it('marks the first and last step of a file and the first step of a chapter', () => {
     const steps = buildFocusSteps(sectionsFor(explanation))
     expect(steps.slice(1, 5).map((s) => [s.fileFirst, s.fileLast, s.chapterStart])).toEqual([

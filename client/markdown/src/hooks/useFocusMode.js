@@ -19,8 +19,7 @@ function scrollToStep(step) {
     document.querySelector('.change-overview')?.scrollIntoView({ block: 'start' })
     return
   }
-  const id = step.blockIds ? [...step.blockIds][0] : null
-  const target = id ? document.querySelector(`.viewer-article [data-block-id="${CSS.escape(id)}"]`) : null
+  const target = step.anchor ? document.querySelector(`.viewer-article [data-block-id="${CSS.escape(step.anchor)}"]`) : null
   target?.closest('.change-file')?.scrollIntoView({ block: 'start' })
   target?.scrollIntoView({ block: 'start' })
 }
