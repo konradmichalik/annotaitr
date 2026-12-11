@@ -76,19 +76,41 @@
   display: block;
   height: 4px;
   border-radius: 2px;
-  background: var(--line);
+  background: var(--line-control);
 }
 
 .focus-segments button.is-seen::before {
   background: var(--ink);
 }
 
+/* Taller as well as coloured, so the current step does not hang on colour alone */
 .focus-segments button[aria-current="step"]::before {
+  height: 8px;
+  margin-block: -2px;
   background: var(--focus);
 }
 
-.focus-segments button:hover::before {
+.focus-segments button:not([aria-current]):hover::before {
   background: var(--ink-muted);
+}
+
+@media (forced-colors: active) {
+  .focus-switch button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+
+  .focus-segments button::before {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+
+  .focus-segments button.is-seen::before {
+    background: CanvasText;
+  }
+
+  .focus-segments button[aria-current="step"]::before {
+    background: Highlight;
+  }
 }
 
 /* The walkthrough parts outside the current step */
