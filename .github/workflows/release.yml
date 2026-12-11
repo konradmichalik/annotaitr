@@ -29,8 +29,15 @@ jobs:
       - name: Build client
         run: npm run build
 
+      # A version already on npm is skipped, so a re-run after a partial failure publishes only what is missing.
       - name: Publish annotaitr to npm
-        run: npm publish --provenance --access public
+        run: |
+          package=$(node -p "const p = require('./package.json'); p.name + '@' + p.version")
+          if npm view "$package" version > /dev/null 2>&1; then
+            echo "$package is already on npm, skipping"
+          else
+            npm publish --provenance --access public
+          fi
 
       - name: Install opencode plugin dependencies
         run: npm ci
@@ -41,5 +48,11 @@ jobs:
         working-directory: apps/opencode
 
       - name: Publish annotaitr-opencode to npm
-        run: npm publish --provenance --access public
+        run: |
+          package=$(node -p "const p = require('./package.json'); p.name + '@' + p.version")
+          if npm view "$package" version > /dev/null 2>&1; then
+            echo "$package is already on npm, skipping"
+          else
+            npm publish --provenance --access public
+          fi
         working-directory: apps/opencode
