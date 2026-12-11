@@ -57,6 +57,8 @@ gh release view X.Y.Z
 
 Both packages on npmjs.com show a provenance badge once the publish job has run.
 
+If the publish job fails part way, for example on a transient error of the sigstore transparency log, re-run the failed job. A version that is already on npm is skipped, so only the missing package is published.
+
 ### npm trusted publisher (one time per package)
 
 On npmjs.com, open each package (`annotaitr`, `annotaitr-opencode`), go to Settings, Trusted publisher, GitHub Actions and enter user `konradmichalik`, repository `annotaitr` and workflow filename `release.yml`. Under allowed actions, enable `npm publish`, since the workflow publishes directly. The publish job needs npm 11.5.1 or newer and Node 22.14 or newer, which is why it runs on Node 24.
