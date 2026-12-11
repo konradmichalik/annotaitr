@@ -10,34 +10,50 @@ const LOCKED_HINT = 'Set by ANNOTAITR_LANGUAGE. Unset the variable to change it 
  * The language the agent writes in. Unlike the other settings it lives on the
  * server, in the user config file, so the CLI can pass it on before a browser opens.
  */
-export function AgentLanguageSetting() {
+export function AgentLanguageSetting({ error: handedIn = null }) {
   const [value, setValue] = useState('')
   const [locked, setLocked] = useState(false)
-  const [error, setError] = useState(null)
+  const [loaded, setLoaded] = useState(false)
+  const [error, setError] = useState(handedIn)
   const saved = useRef('')
+  const sending = useRef(null)
   const latest = useRef('')
   latest.current = value
 
+  // Until the stored language is known the field stays read-only, so an empty field never stands in for it.
   useEffect(() => {
     let active = true
     loadAgentLanguage().then((result) => {
-      if (!active || result.error) { return }
+      if (!active) { return }
+      if (result.error) {
+        setError(result.error)
+        return
+      }
       saved.current = result.language
       setValue(result.language)
       setLocked(result.locked)
+      setLoaded(true)
     })
     return () => { active = false }
   }, [])
 
-  const lockedRef = useRef(locked)
-  lockedRef.current = locked
-  const needsSave = (trimmed) => !lockedRef.current && !validateLanguage(trimmed) && trimmed !== saved.current
+  const isEditable = loaded && !locked
+  const editable = useRef(isEditable)
+  editable.current = isEditable
+  const needsSave = (trimmed) => editable.current && !validateLanguage(trimmed) && trimmed !== saved.current && trimmed !== sending.current
 
   const commit = async (next) => {
     const trimmed = next.trim()
     if (!needsSave(trimmed)) { return }
+    sending.current = trimmed
     const result = await saveAgentLanguage(trimmed)
-    if (result.error) { setError(result.error) } else { saved.current = trimmed }
+    sending.current = null
+    if (result.error) {
+      setError(result.error)
+    } else {
+      saved.current = trimmed
+      setError(null)
+    }
   }
 
   // Closing the dialog with Esc unmounts the input without a blur, so a pending edit is saved here.
@@ -68,8 +84,8 @@ export function AgentLanguageSetting() {
           maxLength={MAX_LENGTH}
           placeholder="Agent decides"
           value={value}
-          readOnly={locked}
-          aria-invalid={error ? 'true' : undefined}
+          readOnly={!isEditable}
+          aria-invalid={error && !locked ? 'true' : undefined}
           aria-describedby={note ? `${ID}-desc ${noteId}` : `${ID}-desc`}
           onChange={handleChange}
           onBlur={() => commit(value)}

@@ -99,6 +99,57 @@ describe('AgentLanguageSetting', () => {
     expect(puts()).toHaveLength(2)
   })
 
+  it('clears the error once a retried save succeeds', async () => {
+    await render({ language: '', locked: false })
+    fetchMock.mockImplementationOnce(() => respond('Disk full', false, 500))
+    await type('Swedish')
+    await blur()
+    expect(input().getAttribute('aria-invalid')).toBe('true')
+    await blur()
+    expect(input().getAttribute('aria-invalid')).toBeNull()
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('shows a failed load and stays read-only, so an empty field cannot pass for the stored language', async () => {
+    fetchMock = vi.fn(() => respond('Could not reach the annotator server', false, 500))
+    vi.stubGlobal('fetch', fetchMock)
+    await act(async () => { root.render(<AgentLanguageSetting />) })
+    expect(input().readOnly).toBe(true)
+    expect(container.querySelector('[role="alert"]').textContent).toContain('Could not reach the annotator server')
+    await blur()
+    act(() => root.unmount())
+    root = createRoot(container)
+    expect(puts()).toHaveLength(0)
+  })
+
+  it('stays read-only until the stored language has loaded', async () => {
+    let finish
+    fetchMock = vi.fn(() => new Promise((resolve) => { finish = () => resolve(respond({ language: 'German', locked: false })) }))
+    vi.stubGlobal('fetch', fetchMock)
+    await act(async () => { root.render(<AgentLanguageSetting />) })
+    expect(input().readOnly).toBe(true)
+    await act(async () => { finish() })
+    expect(input().readOnly).toBe(false)
+    expect(input().value).toBe('German')
+  })
+
+  it('does not save a value again on close while its save is still on the way', async () => {
+    await render({ language: '', locked: false })
+    fetchMock.mockImplementationOnce(() => new Promise(() => {}))
+    await type('Swedish')
+    await blur()
+    act(() => root.unmount())
+    root = createRoot(container)
+    expect(puts()).toHaveLength(1)
+  })
+
+  it('shows an error handed in, such as a failed reset', async () => {
+    await render({ language: 'German', locked: false })
+    await act(async () => { root.render(<AgentLanguageSetting key="again" error="Disk full" />) })
+    await act(async () => {})
+    expect(container.querySelector('[role="alert"]').textContent).toBe('Disk full')
+  })
+
   it('allows no more characters than the rule does', async () => {
     await render({ language: '', locked: false })
     expect(input().maxLength).toBe(40)
