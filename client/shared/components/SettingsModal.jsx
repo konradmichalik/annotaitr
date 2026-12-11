@@ -4,6 +4,7 @@ import { Logo } from './Logo.jsx'
 import { CloseIcon } from './CloseIcon.jsx'
 import { SettingRow, SegmentedControl, Toggle, ThemeTiles } from './SettingsControls.jsx'
 import { ShortcutList } from './ShortcutList.jsx'
+import { AgentLanguageSetting } from './AgentLanguageSetting.jsx'
 import { useModalDismiss } from '../hooks/useModalDismiss.js'
 import { trapTab } from '../utils/focusTrap.js'
 import { KIND_LABELS } from '../utils/shortcuts.js'
@@ -33,6 +34,7 @@ function GeneralSection({ settings, updateSetting, drafts, tips }) {
       <SettingRow id="setting-hints" label="Tool hints" description={tips ? 'First-run tips and the help line in the status bar' : 'The help line in the status bar'}>
         <Toggle id="setting-hints" checked={settings.toolHints} onChange={(v) => updateSetting('toolHints', v)} />
       </SettingRow>
+      <AgentLanguageSetting />
     </div>
   )
 }

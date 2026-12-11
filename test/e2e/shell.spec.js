@@ -1,7 +1,7 @@
 // test/e2e/shell.spec.js
 // The chrome both modes share: the panel menu, the settings that carry over
 // from one mode to the other, and the done screen.
-import { writeFile, rm, mkdtemp } from 'node:fs/promises'
+import { readFile, writeFile, rm, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect } from '@playwright/test'
@@ -62,6 +62,58 @@ test('a theme picked in image mode applies in markdown mode', async ({ page }) =
       await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
     } finally {
       markdownCli.child.kill()
+    }
+  })
+})
+
+test('an agent language set in image mode is stored, shown in markdown mode and asked for in the output', async ({ page }) => {
+  await withTargets(async ({ markdown, image }) => {
+    const config = await mkdtemp(join(tmpdir(), 'annotaitr-config-'))
+    const env = { XDG_CONFIG_HOME: config, APPDATA: config, ANNOTAITR_LANGUAGE: '' }
+    try {
+      const imageCli = startCli([image], env)
+      try {
+        await page.goto(await imageCli.url)
+        await page.getByRole('button', { name: 'Settings' }).click()
+        const field = page.getByRole('combobox', { name: 'Agent language' })
+        await field.fill('German!')
+        await field.blur()
+        await expect(field).toHaveAttribute('aria-invalid', 'true')
+        await expect(page.getByText('Use letters, spaces and hyphens only')).toBeVisible()
+        await field.fill('German')
+        await field.blur()
+        const stored = () => readFile(join(config, 'annotaitr', 'settings.json'), 'utf-8').then(JSON.parse, () => null)
+        await expect.poll(stored).toEqual({ agentLanguage: 'German' })
+      } finally {
+        imageCli.child.kill()
+      }
+
+      const markdownCli = startCli([markdown], env)
+      try {
+        await page.goto(await markdownCli.url)
+        await page.getByRole('button', { name: 'Settings' }).click()
+        await expect(page.getByRole('combobox', { name: 'Agent language' })).toHaveValue('German')
+        await page.keyboard.press('Escape')
+        await page.getByRole('button', { name: 'Approve', exact: true }).click()
+        expect(await markdownCli.exited).toBe(0)
+        expect(markdownCli.stdout()).toMatch(/^APPROVED: No changes requested\.[\s\S]*\nReply in German\.\n$/)
+      } finally {
+        markdownCli.child.kill()
+      }
+
+      const lockedCli = startCli([markdown], { ...env, ANNOTAITR_LANGUAGE: 'French' })
+      try {
+        await page.goto(await lockedCli.url)
+        await page.getByRole('button', { name: 'Settings' }).click()
+        const field = page.getByRole('combobox', { name: 'Agent language' })
+        await expect(field).toHaveValue('French')
+        await expect(field).not.toBeEditable()
+        await expect(page.getByText('Set by ANNOTAITR_LANGUAGE.', { exact: false })).toBeVisible()
+      } finally {
+        lockedCli.child.kill()
+      }
+    } finally {
+      await rm(config, { recursive: true, force: true })
     }
   })
 })
