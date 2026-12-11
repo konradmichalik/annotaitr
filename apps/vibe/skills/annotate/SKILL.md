@@ -61,7 +61,7 @@ instead, and never invent one.
 
 Unless the user said otherwise, after applying all changes:
 
-1. **Reply per handle.** The feedback ends with a `Session:` line. Run one
+1. **Reply per handle.** The feedback has a `Session:` line. Run one
    `annotaitr reply --session <id> --to <handle> --status <status> --text "..."`
    per handle, `<status>` one of `applied`, `partial`, `declined`, `deferred`
    or `question`. The text says what changed, what is left, why you declined,

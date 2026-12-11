@@ -97,7 +97,7 @@ few words naming the passage: "fixed `#a3f19c2e` (intro wording), left
 no handle, refer to that annotation by its number and quoted text instead, and
 never invent one.
 
-If the feedback ends with a `Session:` line (every mode, `annotaitr changes`
+If the feedback has a `Session:` line (every mode, `annotaitr changes`
 included), answer each mark that carries a handle after applying the changes: run one `annotaitr reply --session <id> --to
 <handle> --status <status> --text "..."` per handle, with the handle quoted
 from the feedback and `<status>` one of `applied`, `partial`, `declined`,

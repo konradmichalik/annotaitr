@@ -132,7 +132,7 @@ plus a few words naming the passage, as in "fixed `#a3f19c2e` (cache key)".
 
 ### 5. Present again
 
-The feedback ends with a `Session:` line. After the changes, answer each
+The feedback has a `Session:` line. After the changes, answer each
 handle with one `annotaitr reply --session <id> --to <handle> --status <status>
 --text "..."`, `<status>` one of `applied`, `partial`, `declined`, `deferred`
 or `question`; the text says what changed, what is left, why you declined,

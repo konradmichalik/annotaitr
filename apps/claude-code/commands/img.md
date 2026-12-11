@@ -178,7 +178,7 @@ If the output ends with `Reply in <language>.`, write your `annotaitr reply` tex
 
 ### Reply per mark
 
-If the feedback ends with a `Session:` line, answer every mark that carries a
+If the feedback has a `Session:` line, answer every mark that carries a
 handle once the changes are applied. Run one `annotaitr reply` per handle,
 quoting the handle from the feedback. A mark without a handle cannot receive a
 reply:
