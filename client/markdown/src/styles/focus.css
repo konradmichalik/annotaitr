@@ -137,7 +137,8 @@
   border-block: 1px dashed var(--line);
 }
 
-.change-part-of.is-gap > .change-part-of-text {
+/* A reference with a note on it stays readable, or locating the note would show nothing. */
+.change-part-of.is-gap > .change-part-of-text:not(:has(.annotation-highlight)) {
   display: none;
 }
 

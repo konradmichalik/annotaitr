@@ -28,18 +28,19 @@ function gapLabel({ hunks, steps }) {
  * The walkthrough's reference above a later run of a group's hunks. In the document it
  * points back to the group's note; in focus mode, where the step shows that note, it
  * stands in for the hunks of other steps between the runs. `children` is the block
- * itself, which stays in the DOM either way, for highlights and the step's style rule.
+ * itself, kept at the same place in both forms so React never remounts it: its
+ * highlights live in its DOM, and the step's style rule needs it.
  */
 export function HunkReference({ gap, onGo, children }) {
-  if (!gap) {
-    return <div className="change-part-of"><ArrowUpIcon />{children}</div>
-  }
   return (
-    <div className="change-part-of is-gap">
+    <div className={gap ? 'change-part-of is-gap' : 'change-part-of'}>
+      {gap ? null : <ArrowUpIcon />}
       <div className="change-part-of-text">{children}</div>
-      <button type="button" className="focus-gap-btn" onClick={() => onGo(gap.steps[0])}>
-        <DotsIcon />{gapLabel(gap)}
-      </button>
+      {gap && (
+        <button type="button" className="focus-gap-btn" onClick={() => onGo(gap.steps[0])}>
+          <DotsIcon />{gapLabel(gap)}
+        </button>
+      )}
     </div>
   )
 }

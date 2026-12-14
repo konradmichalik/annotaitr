@@ -73,6 +73,29 @@ test('hunks the agent groups are one step, with a row that leads to the hunks be
   }, { middle: true, hunks })
 })
 
+test('a reference with a note on it stays readable in the row that leads to the hunks between', async ({ page }) => {
+  const hunks = { 'cache.js': [{ lines: [1, 33], text: 'Key and export belong together.' }, { line: 17, text: 'A reworded comment.' }] }
+  await open(page, async () => {
+    const card = page.locator('.change-file[data-path="cache.js"]')
+    const reference = card.locator('.change-part-of p')
+    await reference.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    const rect = await reference.boundingBox()
+    await page.mouse.move(rect.x + 30, rect.y + rect.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(rect.x + rect.width - 4, rect.y + rect.height / 2, { steps: 4 })
+    await page.mouse.up()
+    await page.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Comment' }).click()
+    await page.getByRole('dialog', { name: 'Comment on selection' }).getByRole('textbox', { name: 'Comment on selection' }).fill('Which note?')
+    await page.keyboard.press('ControlOrMeta+Enter')
+
+    // Focus opens at the step in view, the one the reference belongs to.
+    await page.getByRole('group', { name: 'Walkthrough view' }).getByRole('button', { name: 'Focus' }).click()
+    await expect(stepCount(page)).toHaveText('Step 2 of 5')
+    await expect(card.getByRole('button', { name: '1 hunk in step 3' })).toBeVisible()
+    await expect(card.locator('.change-part-of-text .annotation-highlight')).toBeVisible()
+  }, { middle: true, hunks })
+})
+
 test('focus mode steps from the overview through every hunk to the closing step and back', async ({ page }) => {
   await open(page, async () => {
     const view = page.getByRole('group', { name: 'Walkthrough view' })

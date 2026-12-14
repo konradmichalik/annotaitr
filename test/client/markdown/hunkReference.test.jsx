@@ -30,6 +30,17 @@ describe('HunkReference', () => {
     expect(host.querySelector('[data-block-id="b1"]')).not.toBeNull()
   })
 
+  it('keeps the same block element when focus mode turns the reference into a gap row', () => {
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const render = (gap) => act(() => root.render(<HunkReference gap={gap} onGo={() => {}}><p data-block-id="b1">Part of the note at line 1</p></HunkReference>))
+    render(null)
+    const block = host.querySelector('[data-block-id="b1"]')
+    render({ blockId: 'b1', hunks: 1, steps: [2] })
+    // A highlight lives in the block's DOM, so a remount would drop it.
+    expect(host.querySelector('[data-block-id="b1"]')).toBe(block)
+  })
+
   it('counts several hunks and steps', () => {
     const host = mount({ gap: { blockId: 'b1', hunks: 3, steps: [4, 5] }, onGo: () => {} })
     expect(host.querySelector('button').textContent).toBe('3 hunks in steps 5, 6')
