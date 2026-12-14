@@ -1,6 +1,6 @@
 # Concept: Focus mode and agent language for `annotaitr changes`
 
-Status: implemented (focus mode and agent language)
+Status: implemented (focus mode, agent language, hunk groups and the symbol row on every step)
 Scope: markdown mode, `changes` walkthrough (focus mode); all modes and agents (agent language)
 Related: [How it works](../how-it-works.md), [Markdown usage](../usage/markdown.md)
 
@@ -14,23 +14,49 @@ The agent also writes its explanation in whatever language it picks. A reviewer 
 
 ### 2.1 Step
 
-One step is one hunk together with the agent's note on it. Sequence:
+One step is one hunk group together with the agent's note on it. A hunk group is one hunk, or several hunks of the same file that belong together (2.1.1). Sequence:
 
 1. The overview (title, summary, review focus, compared, commits, after approval) as its own step
-2. Every hunk of every changed file, in document order: chapters in the agent's `groups` order, files within a chapter, hunks top to bottom
+2. Every hunk group of every changed file, in document order: chapters in the agent's `groups` order, files within a chapter, groups by their first hunk top to bottom
 3. A closing step
 
-Per hunk step:
+Per step:
 
-- The file header (status, path, `+/-`, Whole file, Mark as reviewed) and the hunk
-- Above the hunk: the hunk note from `hunks`. Without one, the file line from `files` stands there instead. The file's first step shows the file line in any case, above its hunk note, so a note on it can always be reached
+- The file header (status, path, `+/-`, Whole file, Mark as reviewed) and the hunks of the group
+- Above the hunks: the hunk note from `hunks`. Without one, the file line from `files` stands there instead. The file's first step shows the file line in any case, above its hunk note, so a note on it can always be reached
 - On the first visible step of a chapter (after filtering), the chapter title and `why` sit above as context. Files outside `groups` belong to the existing `Everything else` chapter
-- The changed symbols of the file are shown on the file's first step, between file header and note, as in the document
+- The changed symbols of the file are shown on every step of the file, between file header and note (2.1.2)
 - With neither a hunk note nor a file line, the step shows the `Not explained` marker the document uses
 
 A file without a hunk (binary, pure rename, diff too large) gets one step with its header, file line and the notice the document shows today.
 
-Decision: one hunk per step, not one file per step. A file with five hunks would be a page to scroll again, which is what focus mode removes.
+Decision: one hunk group per step, not one file per step. A file with five hunks would be a page to scroll again, which is what focus mode removes. The first version showed exactly one hunk per step; hunks that only make sense together (a call and its new function, a renamed key and its uses) then split one thought over several steps.
+
+#### 2.1.1 Hunk groups
+
+A hunk has a note when at least one `hunks` entry names it. Groups form in three passes:
+
+- **Agent grouping.** An entry in `hunks` may name several lines with `lines`: `{ "lines": [3, 42], "text": "…" }`. Every hunk one of those lines falls in belongs to the group, with the one note. Which hunk a line falls in follows the rule `line` uses today (a line of the new file, or of the old file for a deleted file and for a hunk that only removes lines). `line` stays for a single hunk, so existing explanations keep working; an entry with both counts all its lines. Each entry needs `line` or a non-empty `lines` of positive integers, otherwise `explain.json` is rejected as today. Two lines in the same hunk count once. A line that falls in no hunk is listed on its own under `Hunk lines without a hunk`, the rest of the entry still forms the group; an entry none of whose lines falls in a hunk only shows up in that list, as a stray `line` does today
+- **Overlap.** Entries that share a hunk become one group, transitively, with all their notes in `explain.json` order. No note is dropped and no hunk stands in two steps
+- **Fallback.** A hunk without a note belongs to the group of the next hunk of the same file that has one, so a run of several hunks without a note joins it as well. With `lines: [3, 42]` and no note on the hunk at line 20 between them, that hunk joins the group too, and the group is adjacent again. The group's notes then stand above its first hunk, in the document and in focus mode alike, and read as explaining all of them, even where that moves a note away from the hunk the agent named
+- **Rest.** The fallback only looks forward. Hunks without a note after which the file has no noted hunk, and every hunk of a file without hunk notes, stay one step each with the file line, as before. Without a note there is no hint what belongs together, merging them would bring back the long page, and attaching them backwards would let a note explain what it does not mean
+
+Order in the document: the hunks keep their file order, a diff is read top to bottom. A group whose hunks are not adjacent (another group sits between them) shows its notes above its first hunk. Above each later run of the group the document shows a reference, `Part of the note at line 3` (`notes` for several), where the line is the first line of the group's first hunk in the new file, or in the old file for a hunk that only removes lines. The reference is hidden in focus mode, where the step shows the notes already.
+
+In focus mode the step shows the group's hunks and hides the hunks of other groups between them. In their place stands a slim divider, `1 hunk in step 5` (`2 hunks in steps 5, 6`), a button that opens that step. Steps are ordered by their group's first hunk, so paging can go back up a file (example: group A with lines 3 and 42, then B at line 20). The file's last step is the last one in step order, that is where `Mark as reviewed` sits (2.4).
+
+Rejected: sorting the document by group (hunks out of line order), and allowing only adjacent hunks in a group (would split exactly the cases the agent grouping is for).
+
+The walkthrough marks the structure in its markdown, so the client does not guess it: an adjacent run of a group is one diff block (its hunk headers render as they do inside one block today), and the reference above a later run is a paragraph starting with `**Part of the note`. `inert` never lets agent text start a paragraph with `**`; the client matches this prefix, not `**` alone, since `**Check closely:**` starts the same way.
+
+#### 2.1.2 Changed symbols on every step
+
+- The `Changed symbols` row stands on every step of a file in focus mode, not only the first, in the same order on every step, so nothing moves while paging
+- A symbol belongs to the step when one of its lines lies in a hunk of the step; a symbol spread over several steps is marked on each of them. Those symbols are marked by shape, not by colour alone (a 2px `--ink` frame and bold text), and their accessible name ends in `, in this step`. `aria-current` is not used, since several symbols can be marked at once
+- A click on a symbol goes to its first changed line as today, opening the step that holds that line first (`reveal` in `useFocusMode`); on a symbol of the current step it only scrolls
+- The row keeps its 40-entry limit: a symbol of the step past it is counted in `and n more`, not shown
+- An info button (`ⓘ`, 24px) beside the `Changed symbols` label explains the row in a tooltip that opens on hover and on keyboard focus and closes with `Esc`: what the signs mean, that the symbols come from parsing the file, that framed ones are touched by the step, and that a click goes to their lines. The label stays plain text; the button carries the tooltip through `aria-describedby`. In Default mode the tooltip leaves out the sentence on framing
+- Default mode is unchanged: one row per card, nothing marked. The `Check closely` row stays on the file's first step in focus mode
 
 ### 2.2 View
 
@@ -45,8 +71,8 @@ Reasons: notes appear in the panel as they are written; the comment popover and 
 - Clicking a file in the tree jumps to its first step. Files the filter hides are not clickable there, as today
 - Focus mode exists on the Changes tab only. On "All files" the switch is disabled, there is no sequence of changes there
 - A step shorter than the viewport is centred vertically in the canvas; a longer one starts at the top
-- The progress bar is made of one segment per step: seen steps in ink, the current one in `--focus`. Clicking a segment opens that step, its tooltip and accessible name read `Step n: <file>`. Segments stay out of the tab order and may be narrower than 24px, because Previous, Next and the tree offer the same function with full-size targets (WCAG 2.5.8 equivalent exception)
-- Step navigation (Previous, Mark reviewed and next, Next) floats at the bottom centre like the dock. Mark reviewed and next, with its divider, shows on every step of a file, so also on the single step of a file without hunks. A progress label shows "Step 4 of 17" in tabular digits with a fixed width, so the segments beside it never shift; the file name stays in the card header and the segment tooltip. Overview and closing step count as steps
+- The progress bar is made of one segment per step: seen steps in ink, the current one in `--focus`. Clicking a segment opens that step, its tooltip and accessible name read `Step n: <file>`. Segments stay out of the tab order and may be narrower than 24px, because Previous, Next and the tree offer the same function with full-size targets (WCAG 2.5.8 equivalent exception). Segments are short (at most 28px wide, 4px high, 6px apart) and aligned left rather than stretched over the bar, the current one wider (44px) with a `--focus` ring, so it stands out by size and shape as well as colour. Revised after the mock review: stretched 4px bars read as heavy
+- Step navigation (Previous, Mark reviewed and next, Next) floats at the bottom centre like the dock. Mark reviewed and next, with its divider, shows on every step of a file, so also on the single step of a file without hunks. A progress label shows "Step 4 of 17" in tabular digits with a fixed width, so the segments beside it never shift; the file name stays in the card header and the segment tooltip. Overview and closing step count as steps. It keeps a visible gap of `--space-3` above the dock, so the two bars do not read as one
 - Icons: Default `layout-list`, Focus `focus-centered`, Previous and Next `arrow-left` and `arrow-right`, Mark reviewed `check`, all from Tabler Icons (MIT), inlined as SVG like the existing icons in `HeaderIcons.jsx`, with the licence notice added
 - The rest of the screen is not dimmed in focus mode: tree and panel stay fully interactive, and dimmed text would fall below 4.5:1 and read as disabled
 
@@ -112,8 +138,8 @@ Rejected: setting the language only in the agent's own instructions (`CLAUDE.md`
 Focus mode:
 
 1. With Focus chosen, the canvas shows only the current step; tree, panel and header stay
-2. The first step is the overview, then one step per hunk in document order, then the closing step
-3. A hunk without its own note and the first hunk of a file show the file line; the first step of a chapter shows its title and `why`
+2. The first step is the overview, then one step per hunk group in document order (by each group's first hunk), then the closing step
+3. A step whose group has no note and the first step of a file show the file line; the first step of a chapter shows its title and `why`
 4. `←` `→` and the buttons page through the steps; "Step n of m" is correct
 5. `F` and the view switch toggle Default and Focus at any time, keeping the position in both directions
 6. The chosen view survives a reload and the next `annotaitr changes`
@@ -132,3 +158,13 @@ Agent language:
 16. Feedback output in every mode carries the reply line with a language and none without
 17. An invalid value is rejected in the dialog and ignored on read
 18. `docs/usage/markdown.md` and `docs/usage.md` describe `F`, `R`, `←` `→`, `--prepare` and `ANNOTAITR_LANGUAGE`
+
+Hunk groups and symbols:
+
+19. A `hunks` entry with `lines` naming two hunks makes one step with both hunks and one note; a non-adjacent group hides the hunks of other steps between them in focus mode behind a divider that opens their step, and shows `Part of the note at line n` above its later hunks in the document
+20. One or more hunks without a note before a noted hunk of the same file are one step with its group, the note above the first of them in document and focus mode
+21. Hunks without a note and without a later noted hunk stay one step each with the file line
+22. Entries that share a hunk become one step with all their notes; a line outside every hunk is listed under `Hunk lines without a hunk` while the rest of its entry still groups
+23. An explanation using only `line` produces the same steps as before, except where the fallback joins a hunk without a note
+24. `Changed symbols` shows on every step of a file; the symbols with a line in the step's hunks are marked by shape and named `…, in this step`, and a click on another symbol opens its step
+25. The agent instructions in `apps/*` and `docs/usage/markdown.md` describe `lines` and the grouping
