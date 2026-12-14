@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { config, parsePortSpec, readEnvWithFallback } from '../../../server/core/config.js'
+import { config, parsePortSpec, parsePublicOrigins, readEnvWithFallback } from '../../../server/core/config.js'
 
 describe('config', () => {
   it('has expected shape', () => {
@@ -133,5 +133,52 @@ describe('readEnvWithFallback', () => {
 
   it('returns undefined when neither the new nor any old name is set', () => {
     expect(readEnvWithFallback(FAKE_NEW, [FAKE_OLD_A, FAKE_OLD_B])).toBeUndefined()
+  })
+})
+
+describe('parsePublicOrigins', () => {
+  it('returns an empty list when unset or blank', () => {
+    expect(parsePublicOrigins(undefined)).toEqual({ origins: [], rejected: [] })
+    expect(parsePublicOrigins('  ')).toEqual({ origins: [], rejected: [] })
+  })
+
+  it('splits on commas, trims and normalises to the origin form', () => {
+    expect(parsePublicOrigins(' https://Review.example.com , http://localhost:8080/ ').origins)
+      .toEqual(['https://review.example.com', 'http://localhost:8080'])
+  })
+
+  it('drops an explicit default port, as URL.origin does', () => {
+    expect(parsePublicOrigins('https://review.example.com:443').origins).toEqual(['https://review.example.com'])
+  })
+
+  it('rejects wildcards, paths, credentials, bare hosts and other schemes', () => {
+    const entries = ['*', 'https://*.example.com', 'https://a.example.com/review', 'https://u:p@a.example.com', 'review.example.com', 'ftp://a.example.com']
+    const { origins, rejected } = parsePublicOrigins(entries.join(','))
+    expect(origins).toEqual([])
+    expect(rejected).toEqual(entries)
+  })
+})
+
+describe('ANNOTAITR_PUBLIC_ORIGINS', () => {
+  afterEach(() => {
+    delete process.env.ANNOTAITR_PUBLIC_ORIGINS
+    vi.restoreAllMocks()
+    vi.resetModules()
+  })
+
+  it('defaults to no public origins', () => {
+    expect(config.publicOrigins).toEqual([])
+  })
+
+  it('is read into config and warns about rejected entries', async () => {
+    process.env.ANNOTAITR_PUBLIC_ORIGINS = 'https://review.example.com,*'
+    const warnSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+
+    vi.resetModules()
+    const { config: freshConfig } = await import('../../../server/core/config.js')
+
+    expect(freshConfig.publicOrigins).toEqual(['https://review.example.com'])
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('ANNOTAITR_PUBLIC_ORIGINS'))
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"*"'))
   })
 })

@@ -64,6 +64,33 @@ export function parsePortSpec(spec) {
   return isValidPort(single) ? [single] : null
 }
 
+/**
+ * Parse ANNOTAITR_PUBLIC_ORIGINS, the origins a reverse proxy or tunnel serves
+ * the annotator under. Anything but a bare http(s) origin is rejected instead
+ * of guessed at, so the list cannot reopen the DNS-rebinding hole the request
+ * guards close.
+ */
+export function parsePublicOrigins(spec) {
+  const origins = []
+  const rejected = []
+  for (const entry of (spec ?? '').split(',').map((part) => part.trim()).filter(Boolean)) {
+    const origin = toBareOrigin(entry)
+    if (origin) { origins.push(origin) } else { rejected.push(entry) }
+  }
+  return { origins, rejected }
+}
+
+function toBareOrigin(entry) {
+  try {
+    const url = new URL(entry)
+    const bare = url.protocol === 'http:' || url.protocol === 'https:'
+    const plain = !url.username && !url.password && !url.search && !url.hash && url.pathname === '/'
+    return bare && plain && !entry.includes('*') ? url.origin : null
+  } catch {
+    return null
+  }
+}
+
 function getServerHost() {
   const envHost = readEnvWithFallback('ANNOTAITR_HOST', ['MD_ANNOTATOR_HOST'])
   if (envHost && envHost.trim()) {
@@ -91,12 +118,20 @@ if (rawPortSpec !== undefined && portCandidates === null) {
   )
 }
 
+const publicOrigins = parsePublicOrigins(readEnvWithFallback('ANNOTAITR_PUBLIC_ORIGINS'))
+for (const entry of publicOrigins.rejected) {
+  process.stderr.write(
+    `Warning: ignoring "${entry}" in ANNOTAITR_PUBLIC_ORIGINS, expected an exact origin like https://review.example.com.\n`
+  )
+}
+
 export const config = {
   // First candidate; `ports` carries the full range when one was configured
   port: portCandidates?.[0] ?? DEFAULT_PORT,
   ports: portCandidates ?? [DEFAULT_PORT],
   portExplicit: !!portCandidates,
   host: getServerHost(),
+  publicOrigins: publicOrigins.origins,
   browser: readEnvWithFallback('ANNOTAITR_BROWSER', ['MD_ANNOTATOR_BROWSER']) || null,
   heartbeatTimeoutMs: getHeartbeatTimeoutMs(),
   forceExitTimeoutMs: 5000,

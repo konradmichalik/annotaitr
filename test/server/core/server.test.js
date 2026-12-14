@@ -8,8 +8,9 @@ function get(port, { host, method = 'GET', headers = {} } = {}) {
       host: '127.0.0.1', port, path: '/api/ping', method,
       headers: { ...(host ? { Host: host } : {}), ...headers }
     }, (res) => {
-      res.resume()
-      res.on('end', () => resolve(res))
+      const chunks = []
+      res.on('data', (chunk) => chunks.push(chunk))
+      res.on('end', () => resolve(Object.assign(res, { body: Buffer.concat(chunks).toString() })))
     })
     req.on('error', reject)
     req.end()
@@ -53,6 +54,17 @@ describe('startAnnotatorServer request guard', () => {
     expect((await get(port, { host: `localhost:${port}` })).statusCode).toBe(200)
   })
 
+  it('names the refused Host and the setting that allows it', async () => {
+    const port = await start()
+    const res = await get(port, { host: `review.example.com:${port}` })
+    expect(JSON.parse(res.body)).toEqual({
+      success: false,
+      error: 'Forbidden host',
+      hint: expect.stringContaining('review.example.com')
+    })
+    expect(JSON.parse(res.body).hint).toContain('ANNOTAITR_PUBLIC_ORIGINS')
+  })
+
   it('rejects a foreign Host, as sent after DNS rebinding', async () => {
     const port = await start()
     expect((await get(port, { host: `evil.example:${port}` })).statusCode).toBe(403)
@@ -73,6 +85,15 @@ describe('startAnnotatorServer request guard', () => {
       const site = await get(port, { method: 'POST', headers: { 'Sec-Fetch-Site': 'cross-site' } })
       expect(origin.statusCode).toBe(403)
       expect(site.statusCode).toBe(403)
+    })
+
+    it('names the refused Origin and the setting that allows it', async () => {
+      const port = await startWithPost()
+      const res = await get(port, { method: 'POST', headers: { Origin: 'https://review.example.com' } })
+      const body = JSON.parse(res.body)
+      expect(body.error).toBe('Forbidden origin')
+      expect(body.hint).toContain('https://review.example.com')
+      expect(body.hint).toContain('ANNOTAITR_PUBLIC_ORIGINS')
     })
 
     it('accepts a POST from its own page', async () => {
@@ -119,6 +140,64 @@ describe('isAllowedWrite', () => {
 
   it('accepts the page itself', () => {
     expect(isAllowedWrite('POST', { ...own, 'sec-fetch-site': 'same-origin', origin: 'http://127.0.0.1:4000' })).toBe(true)
+  })
+})
+
+describe('isAllowedWrite with public origins', () => {
+  const proxied = { host: 'review.example.com' }
+  const listed = ['https://review.example.com']
+
+  it('accepts the exact listed origin', () => {
+    expect(isAllowedWrite('POST', { ...proxied, 'sec-fetch-site': 'same-origin', origin: 'https://review.example.com' }, listed)).toBe(true)
+  })
+
+  it('accepts it when the proxy rewrites Host to the loopback address', () => {
+    expect(isAllowedWrite('POST', { host: '127.0.0.1:4000', origin: 'https://review.example.com' }, listed)).toBe(true)
+  })
+
+  it('rejects another scheme, host, subdomain or port of the listed origin', () => {
+    for (const origin of ['https://review.example.com:8443', 'https://evil.example', 'https://a.review.example.com', 'https://review.example.com.evil.example']) {
+      expect(isAllowedWrite('POST', { ...proxied, origin }, listed)).toBe(false)
+    }
+  })
+
+  it('still rejects cross-site Fetch Metadata for a listed origin', () => {
+    expect(isAllowedWrite('POST', { ...proxied, 'sec-fetch-site': 'cross-site', origin: 'https://review.example.com' }, listed)).toBe(false)
+  })
+
+  it('keeps the direct loopback origin working when a listed origin shares its hostname', () => {
+    expect(isAllowedWrite('POST', { host: 'localhost:4000', origin: 'http://localhost:4000' }, ['https://localhost:8443'])).toBe(true)
+  })
+
+  it('is unchanged without a list', () => {
+    expect(isAllowedWrite('POST', { ...proxied, origin: 'https://review.example.com' })).toBe(false)
+  })
+})
+
+describe('isAllowedHost with public origins', () => {
+  const listed = ['https://review.example.com', 'http://tunnel.example:8080']
+
+  it('accepts the host of a listed origin, with the port defaulted from the scheme', () => {
+    expect(isAllowedHost('review.example.com', 4000, '127.0.0.1', listed)).toBe(true)
+    expect(isAllowedHost('review.example.com:443', 4000, '127.0.0.1', listed)).toBe(true)
+    expect(isAllowedHost('REVIEW.example.com', 4000, '127.0.0.1', listed)).toBe(true)
+    expect(isAllowedHost('tunnel.example:8080', 4000, '127.0.0.1', listed)).toBe(true)
+  })
+
+  it('rejects another port, another name and a missing header', () => {
+    expect(isAllowedHost('review.example.com:4000', 4000, '127.0.0.1', listed)).toBe(false)
+    expect(isAllowedHost('tunnel.example', 4000, '127.0.0.1', listed)).toBe(false)
+    expect(isAllowedHost('evil.example', 4000, '127.0.0.1', listed)).toBe(false)
+    expect(isAllowedHost('a.review.example.com', 4000, '127.0.0.1', listed)).toBe(false)
+    expect(isAllowedHost(undefined, 4000, '127.0.0.1', listed)).toBe(false)
+  })
+
+  it('keeps the loopback defaults working next to a list', () => {
+    expect(isAllowedHost('127.0.0.1:4000', 4000, '127.0.0.1', listed)).toBe(true)
+  })
+
+  it('is unchanged without a list', () => {
+    expect(isAllowedHost('review.example.com', 4000, '127.0.0.1')).toBe(false)
   })
 })
 

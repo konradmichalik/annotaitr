@@ -55,6 +55,7 @@ Markdown files supported:
 Environment:
   ANNOTAITR_PORT            Port or inclusive range, e.g. 3000 or 3000-3010
   ANNOTAITR_HOST             Host to bind to (default: 127.0.0.1)
+  ANNOTAITR_PUBLIC_ORIGINS   Exact origins served through an HTTPS proxy or tunnel, comma-separated
   ANNOTAITR_BROWSER          Custom browser app name
   ANNOTAITR_TIMEOUT          Heartbeat timeout in ms (default: 30000, range: 5000-300000)
   ANNOTAITR_NO_OPEN          Skip opening a browser tab automatically
