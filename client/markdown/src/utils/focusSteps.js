@@ -114,8 +114,9 @@ export function touchesStep(step, item) {
 
 /** A gap's hidden diffs as the numbers of the steps that show them, once the sequence is known. */
 function withGapSteps(steps) {
+  const stepOf = new Map(steps.flatMap((s, i) => [...(s.blockIds ?? [])].map((id) => [id, i])).toReversed())
   return steps.map((step) => (step.gaps
-    ? { ...step, gaps: step.gaps.map(({ blockId, hunks, hidden }) => ({ blockId, hunks, steps: [...new Set(hidden.map((id) => steps.findIndex((s) => s.blockIds?.has(id))))].toSorted((a, b) => a - b) })) }
+    ? { ...step, gaps: step.gaps.map(({ blockId, hunks, hidden }) => ({ blockId, hunks, steps: [...new Set(hidden.map((id) => stepOf.get(id) ?? -1))].toSorted((a, b) => a - b) })) }
     : step))
 }
 
