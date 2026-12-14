@@ -10,7 +10,8 @@ import { startCli } from '../helpers/cli.js'
 const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }
 const filler = Array.from({ length: 30 }, (_, i) => `// line ${i + 1}`)
 
-async function withRepo(run) {
+// `middle` changes a line halfway down cache.js as well, for a third hunk; `hunks` replaces the agent's hunk notes.
+async function withRepo(run, { middle = false, hunks = { 'cache.js': [{ line: 1, text: 'The key gains the workspace.' }] } } = {}) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'annotaitr-focus-e2e-')))
   const explain = join(await realpath(tmpdir()), `annotaitr-focus-explain-${process.pid}.json`)
   const git = (...args) => execFileSync('git', args, { cwd: dir, env: gitEnv })
@@ -20,12 +21,13 @@ async function withRepo(run) {
     await writeFile(join(dir, 'other.js'), 'export const other = 1\n')
     git('add', '.')
     git('commit', '-q', '-m', 'init')
-    await writeFile(join(dir, 'cache.js'), ['const key = `${page}_${workspace}`', ...filler, 'export default key', 'export const scoped = true', ''].join('\n'))
+    const changed = middle ? filler.map((line, i) => (i === 15 ? '// line 16, reworded' : line)) : filler
+    await writeFile(join(dir, 'cache.js'), ['const key = `${page}_${workspace}`', ...changed, 'export default key', 'export const scoped = true', ''].join('\n'))
     await writeFile(join(dir, 'other.js'), 'export const other = 2\n')
     await writeFile(explain, JSON.stringify({
       title: 'Key the cache per workspace',
       files: { 'cache.js': 'Adds the workspace to the key.', 'other.js': 'Bumps the other value.' },
-      hunks: { 'cache.js': [{ line: 1, text: 'The key gains the workspace.' }] },
+      hunks,
       groups: [{ title: 'Cache key', why: 'The actual fix.', files: ['cache.js'] }],
       focus: { 'cache.js': 'The key decides which data a user sees.' }
     }))
@@ -36,7 +38,7 @@ async function withRepo(run) {
   }
 }
 
-async function open(page, run) {
+async function open(page, run, repo) {
   await withRepo(async ({ dir, explain }) => {
     const cli = startCli(['changes', '--origin', 'claude-code', '--explain', explain], {}, { cwd: dir })
     try {
@@ -46,10 +48,30 @@ async function open(page, run) {
     } finally {
       if (cli.child.exitCode === null) { cli.child.kill() }
     }
-  })
+  }, repo)
 }
 
 const stepCount = (page) => page.locator('.focus-count')
+
+test('hunks the agent groups are one step, with a row that leads to the hunks between and a reference in the document', async ({ page }) => {
+  const hunks = { 'cache.js': [{ lines: [1, 33], text: 'Key and export belong together.' }, { line: 17, text: 'A reworded comment.' }] }
+  await open(page, async () => {
+    const card = page.locator('.change-file[data-path="cache.js"]')
+    await expect(card.locator('.change-part-of')).toHaveText('Part of the note at line 1')
+
+    await page.getByRole('group', { name: 'Walkthrough view' }).getByRole('button', { name: 'Focus' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(stepCount(page)).toHaveText('Step 2 of 5')
+    await expect(card).toContainText('Key and export belong together.')
+    await expect(card).toContainText('export const scoped = true')
+    await expect(card.getByText('A reworded comment.')).toBeHidden()
+
+    await card.getByRole('button', { name: '1 hunk in step 3' }).click()
+    await expect(stepCount(page)).toHaveText('Step 3 of 5')
+    await expect(card.getByText('A reworded comment.')).toBeVisible()
+    await expect(card.getByText('Key and export belong together.')).toBeHidden()
+  }, { middle: true, hunks })
+})
 
 test('focus mode steps from the overview through every hunk to the closing step and back', async ({ page }) => {
   await open(page, async () => {

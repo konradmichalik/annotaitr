@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { buildWalkthrough } from '../../../server/changes/walkthrough.js'
 import { parseMarkdownToBlocks } from '../../../client/markdown/src/utils/parser.js'
 import { groupChangeSections } from '../../../client/markdown/src/utils/changeSections.js'
-import { buildFocusSteps, resolveStep, stepOfBlock } from '../../../client/markdown/src/utils/focusSteps.js'
+import { buildFocusSteps, resolveStep, stepOfBlock, touchesStep } from '../../../client/markdown/src/utils/focusSteps.js'
 
 const compared = { branch: 'feature/x', base: 'main', mergeBase: '3e1f0a7aa' }
 const two = '@@ -1,2 +1,2 @@ function a()\n x\n-old\n+new\n@@ -20,2 +20,3 @@ function b()\n y\n+added\n z'
@@ -21,7 +21,7 @@ const textOf = (sections, ids) => sections.files.flatMap((f) => f.blocks).filter
 describe('buildFocusSteps', () => {
   const explanation = {
     files: { 'src/cache.js': 'Keys per workspace.', 'src/key.js': 'New key helper.' },
-    hunks: { 'src/cache.js': [{ line: 21, text: 'Adds the guard.' }] },
+    hunks: { 'src/cache.js': [{ line: 1, text: 'Swaps the value.' }] },
     groups: [{ title: 'Cache key', why: 'The actual fix.', files: ['src/cache.js', 'src/key.js'] }]
   }
 
@@ -40,8 +40,8 @@ describe('buildFocusSteps', () => {
   it('shows the hunk note above its hunk and the file line above a hunk without one', () => {
     const sections = sectionsFor(explanation)
     const [, first, second] = buildFocusSteps(sections)
-    expect(textOf(sections, first.blockIds)).toEqual(['Keys per workspace.', expect.stringContaining('@@ -1,2 +1,2 @@')])
-    expect(textOf(sections, second.blockIds)).toEqual(['Adds the guard.', expect.stringContaining('@@ -20,2 +20,3 @@')])
+    expect(textOf(sections, first.blockIds)).toEqual(['Keys per workspace.', 'Swaps the value.', expect.stringContaining('@@ -1,2 +1,2 @@')])
+    expect(textOf(sections, second.blockIds)).toEqual(['Keys per workspace.', expect.stringContaining('@@ -20,2 +20,3 @@')])
   })
 
   it('keeps the file line on the first step of a file when every hunk has its own note', () => {
@@ -111,7 +111,7 @@ describe('resolveStep', () => {
 
 describe('stepOfBlock', () => {
   it('finds the step that shows a block, the overview for overview blocks', () => {
-    const sections = sectionsFor({ hunks: { 'src/cache.js': [{ line: 21, text: 'Adds the guard.' }] } })
+    const sections = sectionsFor({ hunks: { 'src/cache.js': [{ line: 1, text: 'Swaps the value.' }, { line: 21, text: 'Adds the guard.' }] } })
     const steps = buildFocusSteps(sections)
     const guard = sections.files[0].blocks.find((b) => b.content === 'Adds the guard.')
     expect(stepOfBlock(steps, sections, guard.id)).toBe(2)
@@ -136,5 +136,73 @@ describe('stepOfBlock', () => {
     const { focusBlock } = sections.files[0]
     expect(focusBlock).toBeTruthy()
     expect(stepOfBlock(steps, sections, focusBlock.id)).toBe(steps.findIndex((s) => s.path === 'src/cache.js'))
+  })
+})
+
+describe('hunk groups', () => {
+  const three = '@@ -1,2 +1,2 @@\n x\n-a\n+A\n@@ -20,2 +20,3 @@\n y\n+b\n z\n@@ -40,2 +41,2 @@\n w\n-c\n+C\n'
+  const one = [{ path: 'a.js', status: 'M', added: 3, removed: 2, diff: three }]
+  const sectionsOf = (hunks) => groupChangeSections(parseMarkdownToBlocks(buildWalkthrough({
+    explanation: { files: { 'a.js': 'File line.' }, hunks: { 'a.js': hunks } }, compared, files: one
+  })))
+  const hunkStarts = (sections, step) => textOf(sections, step.blockIds).map((t) => (t.startsWith('@@') ? t.match(/^@@ -\d+/gm).join('+') : t))
+
+  it('makes one step of a group whose hunks are not adjacent, with the hunks between in their own step', () => {
+    const sections = sectionsOf([{ lines: [1, 41], text: 'A' }, { line: 20, text: 'B' }])
+    const steps = buildFocusSteps(sections)
+    expect(steps).toHaveLength(4)
+    expect(hunkStarts(sections, steps[1])).toEqual(['File line.', 'A', '@@ -1', '**Part of the note at line 1**', '@@ -40'])
+    expect(hunkStarts(sections, steps[2])).toEqual(['B', '@@ -20'])
+    expect([steps[1].fileFirst, steps[1].fileLast, steps[2].fileFirst, steps[2].fileLast]).toEqual([true, false, false, true])
+  })
+
+  it('names the steps that hold the hunks a group skips, at the reference', () => {
+    const sections = sectionsOf([{ lines: [1, 41], text: 'A' }, { line: 20, text: 'B' }])
+    const steps = buildFocusSteps(sections)
+    const reference = sections.files[0].blocks.find((b) => b.content.startsWith('**Part of'))
+    expect(steps[1].gaps).toEqual([{ blockId: reference.id, hunks: 1, steps: [2] }])
+    expect(steps[2].gaps).toEqual([])
+  })
+
+  it('ties a reference to the group by its side, when an old and a new start line are the same number', () => {
+    // A group starting with a hunk that only removes lines (old line 5) and another starting at new line 5.
+    const tight = '@@ -5,2 +4,0 @@\n-a\n-b\n@@ -8,0 +5,1 @@\n+n\n@@ -40,1 +37,1 @@\n-c\n+C\n'
+    const sections = groupChangeSections(parseMarkdownToBlocks(buildWalkthrough({
+      explanation: { files: { 'a.js': 'File line.' }, hunks: { 'a.js': [{ lines: [6, 37], text: 'A' }, { line: 5, text: 'B' }] } },
+      compared, files: [{ ...one[0], diff: tight }]
+    })))
+    const steps = buildFocusSteps(sections)
+    expect(hunkStarts(sections, steps[1])).toEqual(['File line.', 'A', '@@ -5', '**Part of the note at old line 5**', '@@ -40'])
+    expect(hunkStarts(sections, steps[2])).toEqual(['B', '@@ -8'])
+  })
+
+  it('lists the steps a gap leads to in step order', () => {
+    const five = '@@ -1,1 +1,1 @@\n-a\n+A\n@@ -10,1 +10,1 @@\n-b\n+B\n@@ -20,1 +20,1 @@\n-c\n+C\n@@ -30,1 +30,1 @@\n-d\n+D\n@@ -40,1 +40,1 @@\n-e\n+E\n'
+    const sections = groupChangeSections(parseMarkdownToBlocks(buildWalkthrough({
+      explanation: { files: { 'a.js': 'File line.' }, hunks: { 'a.js': [{ lines: [1, 30], text: 'X' }, { lines: [10, 40], text: 'A' }, { line: 20, text: 'Y' }] } },
+      compared, files: [{ ...one[0], diff: five }]
+    })))
+    const steps = buildFocusSteps(sections)
+    expect(steps[2].gaps.map((g) => g.steps)).toEqual([[1, 3]])
+  })
+
+  it('takes the hunks a fallback joined as one step', () => {
+    const sections = sectionsOf([{ line: 20, text: 'B' }])
+    const steps = buildFocusSteps(sections)
+    expect(steps.map((s) => s.kind)).toEqual(['overview', 'hunk', 'hunk', 'closing'])
+    expect(hunkStarts(sections, steps[1])).toEqual(['File line.', 'B', '@@ -1+@@ -20'])
+    expect(hunkStarts(sections, steps[2])).toEqual(['File line.', '@@ -40'])
+  })
+
+  it('knows the old and new lines a step shows, for the symbols it touches', () => {
+    const sections = sectionsOf([{ lines: [1, 41], text: 'A' }, { line: 20, text: 'B' }])
+    const [, group, single] = buildFocusSteps(sections)
+    expect([...group.lines.new].sort((a, b) => a - b)).toEqual([1, 2, 41, 42])
+    expect([...group.lines.old].sort((a, b) => a - b)).toEqual([1, 2, 40, 41])
+    expect([...single.lines.new]).toEqual([20, 21, 22])
+    expect(touchesStep(group, { side: 'new', line: 30, end: 45 })).toBe(true)
+    expect(touchesStep(group, { side: 'new', line: 10, end: 19 })).toBe(false)
+    expect(touchesStep(single, { side: 'old', line: 21, end: 21 })).toBe(true)
+    expect(touchesStep({ kind: 'overview' }, { side: 'new', line: 1, end: 1 })).toBe(false)
   })
 })
