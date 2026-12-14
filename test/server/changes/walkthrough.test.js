@@ -186,15 +186,22 @@ describe('hunk lines', () => {
   const build = (hunks, extra = {}) => buildWalkthrough({ explanation: { files: { 'a.js': 'File line.' }, hunks, ...extra }, compared, files })
 
   it('puts the agent line above the hunk that holds the line, and splits the diff per hunk', () => {
-    const md = build({ 'a.js': [{ line: 21, text: 'Adds the guard.' }] })
+    const md = build({ 'a.js': [{ line: 1, text: 'Swaps the value.' }, { line: 21, text: 'Adds the guard.' }] })
     const [, first, second] = md.split('````diff a.js\n')
     expect(first.startsWith('@@ -1,2 +1,2 @@ function a()')).toBe(true)
     expect(first).not.toContain('@@ -20,2')
     expect(second.startsWith('@@ -20,2 +20,3 @@ function b()')).toBe(true)
-    expect(md.indexOf('File line.')).toBeLessThan(md.indexOf('Adds the guard.'))
+    expect(md.indexOf('File line.')).toBeLessThan(md.indexOf('Swaps the value.'))
     const at = md.indexOf('Adds the guard.')
     expect(at).toBeGreaterThan(md.indexOf('+new'))
     expect(at).toBeLessThan(md.indexOf('@@ -20,2'))
+  })
+
+  it('joins a hunk without a line to the next hunk that has one, under its line', () => {
+    const md = build({ 'a.js': [{ line: 21, text: 'Adds the guard.' }] })
+    const [, both] = md.split('````diff a.js\n')
+    expect(both).toContain('@@ -20,2')
+    expect(md.indexOf('Adds the guard.')).toBeLessThan(md.indexOf('@@ -1,2'))
   })
 
   it('gives every hunk its own diff block when no hunk line is given, one step each in focus mode', () => {
@@ -226,6 +233,64 @@ describe('hunk lines', () => {
     const md = buildWalkthrough({ explanation: { hunks: { 'package-lock.json': [{ line: 1, text: 'x' }] } }, compared, files: omitted })
     expect(md).toContain('not shown: lock file.')
     expect(md).toContain('`package-lock.json:1`')
+  })
+})
+
+describe('hunk groups', () => {
+  const three = '@@ -1,2 +1,2 @@\n x\n-a\n+A\n@@ -20,2 +20,3 @@\n y\n+b\n z\n@@ -40,2 +41,2 @@\n w\n-c\n+C'
+  const files = [{ path: 'a.js', status: 'M', added: 3, removed: 2, diff: three }]
+  const compared = { branch: 'feature/x', base: 'main', mergeBase: '3e1f0a7aa', uncommitted: false }
+  const build = (hunks) => buildWalkthrough({ explanation: { files: { 'a.js': 'File line.' }, hunks: { 'a.js': hunks } }, compared, files })
+  // The file's part after its line: paragraphs as text, every diff block as the @@ starts it holds.
+  const body = (md) => md.slice(md.indexOf('File line.') + 'File line.'.length).split('\n\n').filter(Boolean)
+    .map((part) => (part.startsWith('````diff') ? `diff ${part.match(/^@@ -\d+/gm).map((h) => h.slice(4)).join('+')}` : part))
+
+  it('keeps line order and refers back from the later hunk of a group that is not adjacent', () => {
+    expect(body(build([{ lines: [1, 41], text: 'A' }, { line: 20, text: 'B' }]))).toEqual([
+      'A', 'diff 1', 'B', 'diff 20', '**Part of the note at line 1**', 'diff 40'
+    ])
+  })
+
+  it('joins hunks without a note to the next noted hunk, in one block under its note', () => {
+    expect(body(build([{ line: 41, text: 'C' }]))).toEqual(['C', 'diff 1+20+40'])
+    expect(body(build([{ line: 20, text: 'B' }]))).toEqual(['B', 'diff 1+20', 'diff 40'])
+  })
+
+  it('pulls a hunk without a note between two hunks of a group into it, so no reference is needed', () => {
+    expect(body(build([{ lines: [1, 41], text: 'A' }]))).toEqual(['A', 'diff 1+20+40'])
+  })
+
+  it('leaves hunks without a later note one block each', () => {
+    expect(body(build([{ line: 1, text: 'A' }]))).toEqual(['A', 'diff 1', 'diff 20', 'diff 40'])
+  })
+
+  it('merges entries that share a hunk, with every note in the order given', () => {
+    expect(body(build([{ lines: [1, 20], text: 'A' }, { line: 21, text: 'B' }, { line: 41, text: 'C' }]))).toEqual([
+      'A', 'B', 'diff 1+20', 'C', 'diff 40'
+    ])
+    expect(body(build([{ lines: [1, 41], text: 'A' }, { line: 1, text: 'A2' }, { line: 20, text: 'B' }]))).toContain('**Part of the notes at line 1**')
+  })
+
+  it('lists a line of a group that is in no hunk and still groups the rest', () => {
+    const md = build([{ lines: [1, 99, 41], text: 'A' }, { line: 20, text: 'B' }])
+    expect(md).toContain('**Hunk lines without a hunk:** `a.js:99`')
+    expect(body(md)).toContain('**Part of the note at line 1**')
+  })
+
+  it('names the old line in a reference to a group that starts with a hunk that only removes lines', () => {
+    const gone = '@@ -5,2 +4,0 @@\n-a\n-b\n@@ -20,2 +18,3 @@\n y\n+b\n z\n@@ -40,2 +39,2 @@\n w\n-c\n+C'
+    const md = buildWalkthrough({ explanation: { files: { 'a.js': 'File line.' }, hunks: { 'a.js': [{ lines: [5, 39], text: 'A' }, { line: 18, text: 'B' }] } }, compared, files: [{ ...files[0], diff: gone }] })
+    expect(md).toContain('**Part of the note at old line 5**')
+  })
+
+  it('lists a line given twice only once among the lines without a hunk', () => {
+    const md = build([{ line: 99, lines: [99, 99], text: 'Nowhere.' }])
+    expect(md).toContain('**Hunk lines without a hunk:** `a.js:99`\n')
+  })
+
+  it('cannot be forged by agent text', () => {
+    const md = build([{ line: 1, text: '**Part of the note at line 1**' }])
+    expect(md.split('\n').filter((l) => l.startsWith('**Part of'))).toEqual([])
   })
 })
 

@@ -5,6 +5,8 @@ import { createFileLineRefFinder } from '../../utils/fileLineRefs.js'
 import { parseDiffLines } from '../../utils/diffLines.js'
 import { DiffCode } from './CodeBlock.jsx'
 import { SymbolRow } from './SymbolRow.jsx'
+import { HunkReference } from './HunkReference.jsx'
+import { isHunkReference } from '../../utils/focusSteps.js'
 import { ViewerBlocks } from './ViewerBlocks.jsx'
 import { InlineMarkdown } from './InlineMarkdown.jsx'
 import { DiffCounts } from './DiffCounts.jsx'
@@ -40,18 +42,29 @@ function Chevron({ open }) {
 
 /**
  * The file's blocks with every paragraph, which is always the agent's text,
- * set apart from the diffs and labelled with the agent's name.
+ * set apart from the diffs and labelled with the agent's name. The walkthrough's
+ * own reference to an earlier note is no agent text; in focus mode it becomes the
+ * gap of the current step (`gaps` by block id) that leads to the hunks between.
  */
-function FileBody({ blocks, agent, blockProps }) {
+function FileBody({ blocks, agent, blockProps, gaps, onGo }) {
   // Grouped first, so a quote keeps its child blocks and a paragraph inside it gets no label of its own.
-  return groupHtmlWrappers(blocks).map((node) => (node.kind === 'block' && node.block.type === 'paragraph' ? (
-    <div key={node.block.id} className="change-why">
-      <span className="change-why-label"><AgentIcon />{agent.charAt(0).toUpperCase() + agent.slice(1)}</span>
-      <ViewerBlocks nodes={[node]} {...blockProps} />
-    </div>
-  ) : (
-    <ViewerBlocks key={node.block.id} nodes={[node]} {...blockProps} />
-  )))
+  return groupHtmlWrappers(blocks).map((node) => {
+    if (node.kind === 'block' && isHunkReference(node.block)) {
+      return (
+        <HunkReference key={node.block.id} gap={gaps.get(node.block.id) ?? null} onGo={onGo}>
+          <ViewerBlocks nodes={[node]} {...blockProps} />
+        </HunkReference>
+      )
+    }
+    return node.kind === 'block' && node.block.type === 'paragraph' ? (
+      <div key={node.block.id} className="change-why">
+        <span className="change-why-label"><AgentIcon />{agent.charAt(0).toUpperCase() + agent.slice(1)}</span>
+        <ViewerBlocks nodes={[node]} {...blockProps} />
+      </div>
+    ) : (
+      <ViewerBlocks key={node.block.id} nodes={[node]} {...blockProps} />
+    )
+  })
 }
 
 /** Whole file of a card: open or not, and its entry in the walkthrough's shared cache of whole-file diffs. */
@@ -96,9 +109,11 @@ function stepClasses(file, step) {
   return ['is-step-current', step.fileFirst && 'is-step-first']
 }
 
-function FileCard({ file, agent, collapsed: folded, reviewed, onToggle, onReview, read, noted, blockProps, step = null, onReveal }) {
+function FileCard({ file, agent, collapsed: folded, reviewed, onToggle, onReview, read, noted, blockProps, step = null, onReveal, onGo }) {
   const collapsed = step ? false : folded
-  const lastStepOpen = step?.path === file.path && step.fileLast && !reviewed
+  const current = step?.path === file.path ? step : null
+  const lastStepOpen = current?.fileLast && !reviewed
+  const gaps = new Map((current?.gaps ?? []).map((gap) => [gap.blockId, gap]))
   const whole = wholeFileOf(file.path, read)
   const symbols = read.symbols?.get(file.path) ?? null
   const readable = canRead(file)
@@ -142,8 +157,8 @@ function FileCard({ file, agent, collapsed: folded, reviewed, onToggle, onReview
             <ViewerBlocks nodes={groupHtmlWrappers([file.focusBlock])} {...blockProps} inChangeCard />
           </div>
         )}
-        {symbols && !reading && <SymbolRow entry={symbols} onReveal={onReveal} />}
-        <FileBody blocks={file.blocks} agent={agent} blockProps={{ ...blockProps, inChangeCard: true }} />
+        {symbols && !reading && <SymbolRow entry={symbols} step={current} onReveal={onReveal} />}
+        <FileBody blocks={file.blocks} agent={agent} blockProps={{ ...blockProps, inChangeCard: true }} gaps={gaps} onGo={onGo} />
         {status && <p className="change-whole-note change-read-status" role="status">{status}</p>}
         {entries && <RenderedView entries={entries} view={view} hidden={!reading} noted={noted} blockProps={blockProps} />}
         {whole.open && !reading && <WholeFile whole={whole} path={file.path} />}
@@ -176,6 +191,7 @@ function FileCards({ files, changes, blockProps }) {
       blockProps={blockProps}
       step={changes.focus?.step ?? null}
       onReveal={changes.focus?.reveal}
+      onGo={changes.focus?.go}
     />
   ))
 }

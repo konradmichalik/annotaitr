@@ -94,7 +94,7 @@ test('an agent line for a hunk sits above that hunk and a line in no hunk is lis
     change: ({ write }) => write('long.txt', lines.map((l) => (l === 'line 2' || l === 'line 28' ? `${l} changed` : l)).join('\n') + '\n'),
     explanation: {
       files: { 'long.txt': 'Two edits.' },
-      hunks: { 'long.txt': [{ line: 28, text: 'The second edit explained.' }, { line: 999, text: 'Nowhere.' }] }
+      hunks: { 'long.txt': [{ line: 2, text: 'The first edit explained.' }, { line: 28, text: 'The second edit explained.' }, { line: 999, text: 'Nowhere.' }] }
     }
   }, async ({ dir, explain }) => {
     await open(page, dir, explain, async () => {

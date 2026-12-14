@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { createRoot } from 'react-dom/client'
+import { act } from 'react'
 import { symbolLabel, symbolLine, revealSymbol } from '../../../client/markdown/src/utils/symbols.js'
 import { SymbolRow } from '../../../client/markdown/src/components/Viewer/SymbolRow.jsx'
 import { DiffCode } from '../../../client/markdown/src/components/Viewer/CodeBlock.jsx'
@@ -55,6 +57,12 @@ describe('symbolLine', () => {
     expect(symbolLine(card(), { line: 4, end: 4, side: 'new' }).textContent).toBe(' b')
     expect(symbolLine(card(), { line: 90, end: 99, side: 'new' })).toBeNull()
   })
+
+  it('prefers a line the predicate picks, and falls back when it picks none', () => {
+    const item = { line: 2, end: 3, side: 'new' }
+    expect(symbolLine(card(), item, (line) => line.textContent === '+newer').textContent).toBe('+newer')
+    expect(symbolLine(card(), item, () => false).textContent).toBe('+new')
+  })
 })
 
 describe('revealSymbol', () => {
@@ -82,14 +90,14 @@ describe('revealSymbol', () => {
 })
 
 describe('SymbolRow', () => {
-  const html = (entry) => {
+  const html = (entry, step = null) => {
     const host = document.createElement('div')
-    host.innerHTML = renderToStaticMarkup(<SymbolRow entry={entry} />)
+    host.innerHTML = renderToStaticMarkup(<SymbolRow entry={entry} step={step} />)
     return host
   }
 
   it('lists each symbol as a typed button with a full accessible name', () => {
-    const buttons = [...html({ items: [{ ...base, change: 'added' }, { ...base, name: 'old', change: 'removed', side: 'old' }], more: 0 }).querySelectorAll('button')]
+    const buttons = [...html({ items: [{ ...base, change: 'added' }, { ...base, name: 'old', change: 'removed', side: 'old' }], more: 0 }).querySelectorAll('.change-symbol')]
     expect(buttons.map((b) => [b.type, b.getAttribute('aria-label')])).toEqual([['button', 'Added method key in Cache'], ['button', 'Removed method old in Cache']])
     expect(buttons[0].textContent).toBe('+method key in Cache')
   })
@@ -99,5 +107,41 @@ describe('SymbolRow', () => {
     const list = host.querySelector('ul')
     expect(host.querySelector(`[id="${list.getAttribute('aria-labelledby')}"]`).textContent).toBe('Changed symbols')
     expect(host.textContent).toContain('and 5 more')
+  })
+
+  it('marks the symbols the focus step shows a line of, and none outside focus mode', () => {
+    const entry = { items: [{ ...base, line: 10, end: 14, change: 'added' }, { ...base, name: 'far', line: 30, end: 31, change: 'modified' }], more: 0 }
+    const step = { lines: { new: new Set([12]), old: new Set() } }
+    const marked = (host) => [...host.querySelectorAll('.change-symbol')].map((b) => [b.dataset.inStep ?? null, b.getAttribute('aria-label')])
+    expect(marked(html(entry, step))).toEqual([['', 'Added method key in Cache, in this step'], [null, 'Changed method far in Cache']])
+    expect(marked(html(entry))).toEqual([[null, 'Added method key in Cache'], [null, 'Changed method far in Cache']])
+  })
+
+  it('explains the row in a tooltip on an info button, with the marking only in focus mode', () => {
+    const entry = { items: [{ ...base, change: 'added' }], more: 0 }
+    const host = html(entry, { lines: { new: new Set(), old: new Set() } })
+    const info = host.querySelector('.change-symbols-info')
+    expect([info.type, info.getAttribute('aria-label')]).toEqual(['button', 'About changed symbols'])
+    const tip = host.querySelector(`[id="${info.getAttribute('aria-describedby')}"]`)
+    expect(tip.getAttribute('role')).toBe('tooltip')
+    expect(tip.textContent).toContain('found by parsing the file')
+    expect(tip.textContent).toContain('Framed')
+    expect(html(entry).querySelector('[role="tooltip"]').textContent).not.toContain('Framed')
+  })
+
+  it('opens the tooltip above the info button when it does not fit below', async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(async () => root.render(<SymbolRow entry={{ items: [{ ...base, change: 'added' }], more: 0 }} />))
+    const info = host.querySelector('.change-symbols-info')
+    const tip = host.querySelector('[role="tooltip"]')
+    Object.defineProperty(tip, 'offsetHeight', { value: 80 })
+    info.getBoundingClientRect = () => ({ top: window.innerHeight - 30, bottom: window.innerHeight - 6, left: 20 })
+    await act(async () => info.focus())
+    expect(tip.style.top).toBe(`${window.innerHeight - 30 - 4 - 80}px`)
+    await act(async () => root.unmount())
+    host.remove()
   })
 })

@@ -71,8 +71,17 @@ lines). The text appears right above that hunk. Use it only where a hunk is not
 obvious from the file's line, such as a changed condition or a moved block, not
 for every hunk.
 
+When hunks of one file only make sense together, such as a call and the new
+function it calls, name them in one entry with `"lines"` instead of `"line"`:
+they become one step in focus mode under the one text. A hunk without a text
+of its own joins the next hunk of the file that has one, so explain the hunk
+that carries the point, not each of its helpers.
+
 ```json
-"hunks": { "src/Cache.php": [{ "line": 42, "text": "The workspace id is new in the key." }] }
+"hunks": { "src/Cache.php": [
+  { "lines": [12, 42], "text": "The key takes the workspace, and the new helper resolves its id." },
+  { "line": 30, "text": "Unrelated: the TTL comes from the config now." }
+] }
 ```
 
 To point at a place in any of these texts, write `path:line` or `path:from-to`

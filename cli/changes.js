@@ -72,11 +72,15 @@ export function validateExplanation(value) {
     return { error: '"focus" must map each path to the reason to check it closely' }
   }
   const hunks = value.hunks ?? {}
-  const validHunkLine = (h) => typeof h === 'object' && h !== null && Number.isInteger(h.line) && h.line >= 1 &&
+  const lineNumber = (n) => Number.isInteger(n) && n >= 1
+  const validLines = (h) => (h.line === undefined || lineNumber(h.line)) &&
+    (h.lines === undefined || (Array.isArray(h.lines) && h.lines.length > 0 && h.lines.every(lineNumber))) &&
+    (h.line !== undefined || h.lines !== undefined)
+  const validHunkLine = (h) => typeof h === 'object' && h !== null && validLines(h) &&
     typeof h.text === 'string' && h.text.trim() !== ''
   if (typeof hunks !== 'object' || hunks === null || Array.isArray(hunks) ||
       Object.values(hunks).some((list) => !Array.isArray(list) || !list.every(validHunkLine))) {
-    return { error: '"hunks" must map each path to a list of { "line": number, "text": string }' }
+    return { error: '"hunks" must map each path to a list of { "line": number or "lines": [numbers], "text": string }' }
   }
   return {
     explanation: {
@@ -84,7 +88,7 @@ export function validateExplanation(value) {
       files,
       groups: groups.map((g) => ({ title: g.title, why: g.why, files: g.files })),
       focus,
-      hunks: Object.fromEntries(Object.entries(hunks).map(([path, list]) => [path, list.map(({ line, text }) => ({ line, text }))]))
+      hunks: Object.fromEntries(Object.entries(hunks).map(([path, list]) => [path, list.map(({ line, lines, text }) => ({ line, lines, text }))]))
     }
   }
 }

@@ -55,13 +55,22 @@ describe('validateExplanation', () => {
     expect(explanation.hunks).toEqual({ 'a.js': [{ line: 12, text: 'Guards the empty case.' }] })
   })
 
-  it('rejects a hunk line without a positive line number or text', () => {
-    const message = '"hunks" must map each path to a list of { "line": number, "text": string }'
+  it('keeps several lines that make one group of hunks, alone or next to a single line', () => {
+    const { explanation } = validateExplanation({ hunks: { 'a.js': [{ lines: [3, 42], text: 'One thought.' }, { line: 7, lines: [9], text: 'Both.' }] } })
+    expect(explanation.hunks).toEqual({ 'a.js': [{ lines: [3, 42], text: 'One thought.' }, { line: 7, lines: [9], text: 'Both.' }] })
+  })
+
+  it('rejects a hunk entry without a positive line number or text', () => {
+    const message = '"hunks" must map each path to a list of { "line": number or "lines": [numbers], "text": string }'
     expect(validateExplanation({ hunks: { 'a.js': [{ line: 0, text: 'x' }] } }).error).toBe(message)
     expect(validateExplanation({ hunks: { 'a.js': [{ line: 1.5, text: 'x' }] } }).error).toBe(message)
     expect(validateExplanation({ hunks: { 'a.js': [{ line: 3, text: ' ' }] } }).error).toBe(message)
     expect(validateExplanation({ hunks: { 'a.js': { line: 3, text: 'x' } } }).error).toBe(message)
     expect(validateExplanation({ hunks: [] }).error).toBe(message)
+    expect(validateExplanation({ hunks: { 'a.js': [{ text: 'x' }] } }).error).toBe(message)
+    expect(validateExplanation({ hunks: { 'a.js': [{ lines: [], text: 'x' }] } }).error).toBe(message)
+    expect(validateExplanation({ hunks: { 'a.js': [{ lines: [3, 0], text: 'x' }] } }).error).toBe(message)
+    expect(validateExplanation({ hunks: { 'a.js': [{ lines: 3, text: 'x' }] } }).error).toBe(message)
   })
 
   it('rejects wrong shapes with a message the agent can act on', () => {

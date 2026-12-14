@@ -739,6 +739,7 @@ export default function App() {
                 focus: focusActive ? {
                   step: focusMode.step,
                   reveal: focusMode.reveal,
+                  go: focusMode.go,
                   closing: (
                     <FocusClosing
                       files={changeSections.files.filter(filesFilter.isShown)}

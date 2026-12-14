@@ -771,8 +771,47 @@
   font-size: var(--fs-sm);
 }
 
+.change-symbols-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: center;
+}
+
 .change-symbols-label {
   color: var(--ink-muted);
+}
+
+.change-symbols-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-muted);
+  cursor: help;
+}
+
+.change-symbols-info:hover {
+  color: var(--ink);
+}
+
+.change-symbols-tip {
+  position: fixed;
+  z-index: 50;
+  width: min(320px, calc(100vw - 16px));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
 }
 
 .change-symbols-list {
@@ -798,6 +837,37 @@
 
 .change-symbol:hover {
   background: var(--canvas);
+}
+
+/* The symbols of the focus step: a frame twice as heavy and bold text, not colour alone. A border, as forced colours keep its width. */
+.change-symbol[data-in-step] {
+  padding: 0 calc(var(--space-2) - 1px);
+  border: 2px solid var(--ink);
+  font-weight: 600;
+}
+
+.change-symbol[data-in-step] .change-symbol-sign {
+  color: var(--ink);
+}
+
+/* The walkthrough's pointer from a later run of hunks back to the note of their group. */
+.change-part-of {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+.change-part-of p {
+  margin: 0;
+}
+
+.change-part-of strong {
+  font-weight: inherit;
 }
 
 .change-symbol-sign {

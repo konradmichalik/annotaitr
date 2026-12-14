@@ -53,15 +53,18 @@
   white-space: nowrap;
 }
 
+/*
+ * Short segments aligned left: stretched over the bar, a few of them read as heavy slabs.
+ * The space between them is part of each button, so it shrinks with them on a long walkthrough instead of overflowing.
+ */
 .focus-segments {
   display: flex;
   flex: 1;
-  gap: 2px;
   min-width: 80px;
 }
 
 .focus-segments button {
-  flex: 1;
+  flex: 0 1 34px;
   min-width: 0;
   height: 24px;
   padding: 10px 0;
@@ -74,8 +77,10 @@
 .focus-segments button::before {
   content: "";
   display: block;
+  width: max(1px, calc(100% - 6px));
   height: 4px;
-  border-radius: 2px;
+  margin-inline: auto;
+  border-radius: 999px;
   background: var(--line-control);
 }
 
@@ -83,10 +88,14 @@
   background: var(--ink);
 }
 
-/* Taller as well as coloured, so the current step does not hang on colour alone */
+/* Wider and ringed as well as coloured, so the current step does not hang on colour alone */
+.focus-segments button[aria-current="step"] {
+  flex-basis: 50px;
+}
+
 .focus-segments button[aria-current="step"]::before {
-  height: 8px;
-  margin-block: -2px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
   background: var(--focus);
 }
 
@@ -109,6 +118,7 @@
   }
 
   .focus-segments button[aria-current="step"]::before {
+    outline-color: Highlight;
     background: Highlight;
   }
 }
@@ -117,9 +127,38 @@
 .is-step-hidden,
 .change-group.is-step-off > .change-group-header,
 .change-group.is-step-off > .change-why,
-.change-file.is-step-current:not(.is-step-first) .change-focus,
-.change-file.is-step-current:not(.is-step-first) .change-symbols {
+.change-file.is-step-current:not(.is-step-first) .change-focus {
   display: none !important;
+}
+
+/* Where a step skips the hunks of other steps: a row that leads to them, in place of the reference to the note. */
+.change-part-of.is-gap {
+  padding-block: var(--space-1);
+  border-block: 1px dashed var(--line);
+}
+
+/* A reference with a note on it stays readable, or locating the note would show nothing. */
+.change-part-of.is-gap > .change-part-of-text:not(:has(.annotation-highlight)) {
+  display: none;
+}
+
+.focus-gap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.focus-gap-btn:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 /* A short step sits in the middle of the canvas, a long one starts at the top. */
@@ -149,9 +188,9 @@
   flex-direction: row-reverse;
 }
 
-/* The step buttons float above the dock. */
+/* The step buttons float above the dock, with a gap so the two bars do not read as one. */
 .floating--steps {
-  bottom: calc(var(--space-4) + 56px);
+  bottom: calc(var(--space-4) + 56px + var(--space-3));
 }
 
 .focus-closing h2 {
