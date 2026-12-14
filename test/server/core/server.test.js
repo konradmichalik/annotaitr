@@ -122,6 +122,64 @@ describe('isAllowedWrite', () => {
   })
 })
 
+describe('isAllowedWrite with public origins', () => {
+  const proxied = { host: 'review.example.com' }
+  const listed = ['https://review.example.com']
+
+  it('accepts the exact listed origin', () => {
+    expect(isAllowedWrite('POST', { ...proxied, 'sec-fetch-site': 'same-origin', origin: 'https://review.example.com' }, listed)).toBe(true)
+  })
+
+  it('accepts it when the proxy rewrites Host to the loopback address', () => {
+    expect(isAllowedWrite('POST', { host: '127.0.0.1:4000', origin: 'https://review.example.com' }, listed)).toBe(true)
+  })
+
+  it('rejects another scheme, host, subdomain or port of the listed origin', () => {
+    for (const origin of ['https://review.example.com:8443', 'https://evil.example', 'https://a.review.example.com', 'https://review.example.com.evil.example']) {
+      expect(isAllowedWrite('POST', { ...proxied, origin }, listed)).toBe(false)
+    }
+  })
+
+  it('still rejects cross-site Fetch Metadata for a listed origin', () => {
+    expect(isAllowedWrite('POST', { ...proxied, 'sec-fetch-site': 'cross-site', origin: 'https://review.example.com' }, listed)).toBe(false)
+  })
+
+  it('keeps the direct loopback origin working when a listed origin shares its hostname', () => {
+    expect(isAllowedWrite('POST', { host: 'localhost:4000', origin: 'http://localhost:4000' }, ['https://localhost:8443'])).toBe(true)
+  })
+
+  it('is unchanged without a list', () => {
+    expect(isAllowedWrite('POST', { ...proxied, origin: 'https://review.example.com' })).toBe(false)
+  })
+})
+
+describe('isAllowedHost with public origins', () => {
+  const listed = ['https://review.example.com', 'http://tunnel.example:8080']
+
+  it('accepts the host of a listed origin, with the port defaulted from the scheme', () => {
+    expect(isAllowedHost('review.example.com', 4000, '127.0.0.1', listed)).toBe(true)
+    expect(isAllowedHost('review.example.com:443', 4000, '127.0.0.1', listed)).toBe(true)
+    expect(isAllowedHost('REVIEW.example.com', 4000, '127.0.0.1', listed)).toBe(true)
+    expect(isAllowedHost('tunnel.example:8080', 4000, '127.0.0.1', listed)).toBe(true)
+  })
+
+  it('rejects another port, another name and a missing header', () => {
+    expect(isAllowedHost('review.example.com:4000', 4000, '127.0.0.1', listed)).toBe(false)
+    expect(isAllowedHost('tunnel.example', 4000, '127.0.0.1', listed)).toBe(false)
+    expect(isAllowedHost('evil.example', 4000, '127.0.0.1', listed)).toBe(false)
+    expect(isAllowedHost('a.review.example.com', 4000, '127.0.0.1', listed)).toBe(false)
+    expect(isAllowedHost(undefined, 4000, '127.0.0.1', listed)).toBe(false)
+  })
+
+  it('keeps the loopback defaults working next to a list', () => {
+    expect(isAllowedHost('127.0.0.1:4000', 4000, '127.0.0.1', listed)).toBe(true)
+  })
+
+  it('is unchanged without a list', () => {
+    expect(isAllowedHost('review.example.com', 4000, '127.0.0.1')).toBe(false)
+  })
+})
+
 describe('isAllowedHost', () => {
   it('allows loopback names and the bind host on the right port', () => {
     expect(isAllowedHost('127.0.0.1:4000', 4000, '127.0.0.1')).toBe(true)

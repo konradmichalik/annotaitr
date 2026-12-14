@@ -21,16 +21,26 @@ const WILDCARD_HOSTS = new Set(['0.0.0.0', '::'])
  * target and submitting a decision. Its Host header still carries that
  * foreign name, so only loopback names and the bind host are let through.
  * Binding to every interface is an explicit opt-in to network access, so
- * there the name is not checked.
+ * there the name is not checked. Hosts of the configured public origins
+ * (ANNOTAITR_PUBLIC_ORIGINS) are the other explicit opt-in.
  */
-export function isAllowedHost(hostHeader, port, bindHost) {
+export function isAllowedHost(hostHeader, port, bindHost, publicOrigins = []) {
   if (WILDCARD_HOSTS.has(bindHost)) { return true }
-  // A browser leaves the port out for HTTP's default port 80 (RFC 9110).
   const match = hostHeader?.match(/^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/)
-  if (!match || Number(match[2] ?? 80) !== port) { return false }
+  if (!match) { return false }
   const name = match[1].toLowerCase()
-  const bindName = bindHost.includes(':') ? `[${bindHost}]` : bindHost
-  return LOOPBACK_NAMES.has(name) || name === bindName.toLowerCase()
+  // A browser leaves the port out for HTTP's default port 80 (RFC 9110).
+  if (Number(match[2] ?? 80) === port) {
+    const bindName = bindHost.includes(':') ? `[${bindHost}]` : bindHost
+    if (LOOPBACK_NAMES.has(name) || name === bindName.toLowerCase()) { return true }
+  }
+  return publicOrigins.some((origin) => hostMatchesOrigin(name, match[2], origin))
+}
+
+function hostMatchesOrigin(name, hostPort, origin) {
+  const url = new URL(origin)
+  const defaultPort = url.protocol === 'https:' ? 443 : 80
+  return name === url.hostname && Number(hostPort ?? defaultPort) === Number(url.port || defaultPort)
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -42,15 +52,15 @@ const OWN_PAGE_FETCH_SITES = new Set(['same-origin', 'none'])
  * page cannot forge. Non-browser clients send neither. The Origin check is
  * the fallback for browsers without Fetch Metadata.
  */
-export function isAllowedWrite(method, headers) {
+export function isAllowedWrite(method, headers, publicOrigins = []) {
   if (SAFE_METHODS.has(method)) { return true }
   const fetchSite = headers['sec-fetch-site']
   if (fetchSite && !OWN_PAGE_FETCH_SITES.has(fetchSite)) { return false }
   const origin = headers.origin
   if (!origin) { return true }
   try {
-    const { protocol, host } = new URL(origin)
-    return protocol === 'http:' && host === headers.host
+    const url = new URL(origin)
+    return publicOrigins.includes(url.origin) || (url.protocol === 'http:' && url.host === headers.host)
   } catch {
     return false
   }
@@ -107,11 +117,11 @@ export async function startAnnotatorServer({ bundleDir, htmlContent = null, stat
   // No CORS: the client is always served from this same origin, and any
   // cross-origin access would let other pages read the target or submit.
   app.use((req, res, next) => {
-    if (isAllowedHost(req.headers.host, req.socket.localPort, config.host)) { return next() }
+    if (isAllowedHost(req.headers.host, req.socket.localPort, config.host, config.publicOrigins)) { return next() }
     res.status(403).json({ success: false, error: 'Forbidden host' })
   })
   app.use((req, res, next) => {
-    if (isAllowedWrite(req.method, req.headers)) { return next() }
+    if (isAllowedWrite(req.method, req.headers, config.publicOrigins)) { return next() }
     res.status(403).json({ success: false, error: 'Forbidden origin' })
   })
   app.use(express.json({ limit: config.jsonLimit }))
@@ -162,6 +172,10 @@ export async function startAnnotatorServer({ bundleDir, htmlContent = null, stat
   // mismatches (e.g. 'localhost' resolving to ::1 when we only listen on 127.0.0.1).
   const urlHost = config.host === '::1' ? '[::1]' : config.host
   const url = `http://${urlHost}:${port}`
+
+  if (config.publicOrigins.length > 0) {
+    process.stderr.write(`Accepting public origins: ${config.publicOrigins.join(', ')}\n`)
+  }
 
   if (onReady) {
     onReady(url, port)

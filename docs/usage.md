@@ -121,6 +121,7 @@ terminal invocation never needs it.
 |----------|------------|-------------|
 | `ANNOTAITR_PORT` | both | Port or inclusive range (`3000` or `3000-3010`); the first free port wins |
 | `ANNOTAITR_HOST` | both | Host to bind to (default `127.0.0.1`) |
+| `ANNOTAITR_PUBLIC_ORIGINS` | both | Comma-separated exact http(s) origins (`https://review.example.com`) the server is reached under through a reverse proxy or tunnel; a default port may be omitted. No wildcards, paths or credentials; malformed entries are ignored with a warning. The bind address stays `ANNOTAITR_HOST` |
 | `ANNOTAITR_BROWSER` | both | Custom browser application |
 | `ANNOTAITR_TIMEOUT` | both | Heartbeat timeout in ms (default `30000`, range `5000`-`300000`) |
 | `ANNOTAITR_NO_OPEN` | both | Skip opening a browser tab automatically |
