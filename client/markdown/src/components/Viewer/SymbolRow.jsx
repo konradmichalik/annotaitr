@@ -62,7 +62,10 @@ function SymbolsInfo({ inFocus }) {
     if (!open || !buttonRef.current || !tipRef.current) { return }
     const rect = buttonRef.current.getBoundingClientRect()
     const widest = window.innerWidth - tipRef.current.offsetWidth - EDGE
-    setPlace({ top: rect.bottom + 4, left: Math.max(EDGE, Math.min(rect.left - EDGE, widest)) })
+    const height = tipRef.current.offsetHeight
+    const fitsBelow = rect.bottom + 4 + height <= window.innerHeight - EDGE
+    const top = fitsBelow ? rect.bottom + 4 : Math.max(EDGE, rect.top - 4 - height)
+    setPlace({ top, left: Math.max(EDGE, Math.min(rect.left - EDGE, widest)) })
   }, [open])
 
   return (

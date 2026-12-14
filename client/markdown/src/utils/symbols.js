@@ -40,21 +40,22 @@ const numberOf = (value) => (value === '' || value === undefined ? null : Number
 /**
  * The diff line to show for a symbol inside `card`: its first added or removed
  * line, else any of its lines, on the side the symbol is on (the old file for a
- * removed one). Null when no line of it is part of the diff.
+ * removed one). Null when no line of it is part of the diff. Lines `prefer`
+ * picks (those of the current focus step) come first.
  */
-export function symbolLine(card, item) {
+export function symbolLine(card, item, prefer = null) {
   const attribute = item.side === 'old' ? 'old' : 'new'
   const candidates = [...card.querySelectorAll('.diff-line')].filter((line) => {
     const no = numberOf(line.querySelector('.diff-gutter')?.dataset[attribute])
     return no !== null && no >= item.line && no <= item.end
   })
-  const changed = candidates.find((line) => line.classList.contains(item.side === 'old' ? 'diff-del' : 'diff-add'))
-  return changed ?? candidates[0] ?? null
+  const best = (lines) => lines.find((line) => line.classList.contains(item.side === 'old' ? 'diff-del' : 'diff-add')) ?? lines[0] ?? null
+  return (prefer && best(candidates.filter(prefer))) ?? best(candidates)
 }
 
 /** Scrolls to the symbol's line and focuses it, or to the card when none of its lines is in the diff. */
-export function revealSymbol(card, item) {
-  const line = symbolLine(card, item)
+export function revealSymbol(card, item, prefer = null) {
+  const line = symbolLine(card, item, prefer)
   if (!line) {
     card.scrollIntoView?.({ block: 'start' })
     card.focus?.({ preventScroll: true })

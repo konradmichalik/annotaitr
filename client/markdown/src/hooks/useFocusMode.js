@@ -79,11 +79,14 @@ export function useFocusMode({ sections, isShown, on, setOn, available, markRevi
   const goToPath = useCallback((path) => goTo((list) => (path === null ? 0 : list.findIndex((s) => s.path === path))), [goTo])
 
   // A changed symbol's lines can sit in another hunk: open that step, then go to the line.
+  // A line in the current step wins, so a symbol spread over two steps does not jump back to the first.
   const reveal = useCallback((card, item) => {
-    const blockId = symbolLine(card, item)?.closest('[data-block-id]')?.getAttribute('data-block-id')
+    const blockOf = (line) => line?.closest('[data-block-id]')?.getAttribute('data-block-id')
+    const inStep = (line) => step?.blockIds?.has(blockOf(line)) ?? false
+    const blockId = blockOf(symbolLine(card, item, inStep))
     if (blockId) { goToBlock(blockId) }
-    requestAnimationFrame(() => revealSymbol(card, item))
-  }, [goToBlock])
+    requestAnimationFrame(() => revealSymbol(card, item, inStep))
+  }, [goToBlock, step])
 
   const markAndNext = useCallback(() => {
     if (!step?.path) { return }
