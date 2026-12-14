@@ -4,6 +4,8 @@
  * exactly what will be committed, explained or not.
  */
 
+import { groupHunks, hunkRuns } from './hunkGroups.js'
+
 const STATUS_NOTE = { A: ' (new file)', D: ' (deleted)' }
 
 const statusNote = (file) => (file.status === 'R' ? ` (renamed from ${inlineCode(file.from)})` : STATUS_NOTE[file.status] ?? '')
@@ -45,10 +47,12 @@ function hunkIndexFor(ranges, line) {
   return ranges.findIndex((r) => r && r.newCount === 0 && line >= r.oldStart && line < r.oldStart + r.oldCount)
 }
 
+const linesOf = (note) => [...new Set([...(note.line === undefined ? [] : [note.line]), ...(note.lines ?? [])])]
+
 /**
  * The agent's hunk lines placed in the hunks of the files that show them:
- * `placed` maps a path to its hunks with the texts above each, `strays` names
- * the `path:line` of every line that fell in no hunk, so none is dropped silently.
+ * `placed` maps a path to its hunks, their ranges and how they group, `strays`
+ * names the `path:line` of every line that fell in no hunk, so none is dropped silently.
  */
 function placeHunkNotes(files, hunks = {}) {
   const placed = new Map()
@@ -58,12 +62,12 @@ function placeHunkNotes(files, hunks = {}) {
     if (notes.length === 0) { continue }
     const parts = file.omitted ? [] : splitHunks(hunksOnly(file.diff ?? ''))
     const ranges = parts.map(rangeOf)
-    const texts = parts.map(() => [])
-    for (const note of notes) {
-      const index = hunkIndexFor(ranges, note.line)
-      if (index === -1) { strays.push(`${file.path}:${note.line}`) } else { texts[index].push(note.text) }
-    }
-    if (texts.some((list) => list.length > 0)) { placed.set(file.path, { parts, texts }) }
+    const entries = notes.map((note) => {
+      const found = linesOf(note).map((line) => ({ line, index: hunkIndexFor(ranges, line) }))
+      strays.push(...found.filter((f) => f.index === -1).map((f) => `${file.path}:${f.line}`))
+      return { text: note.text, indices: [...new Set(found.filter((f) => f.index !== -1).map((f) => f.index))] }
+    }).filter((entry) => entry.indices.length > 0)
+    if (entries.length > 0) { placed.set(file.path, { parts, ranges, ...groupHunks(parts.length, entries) }) }
   }
   return { placed, strays }
 }
@@ -132,6 +136,17 @@ function focusMarker(path, { focus = {} }) {
   return Object.hasOwn(focus, path) ? `**Check closely:** ${inert(oneLine(focus[path]))}` : null
 }
 
+/**
+ * Above a later run of a group that is not adjacent: which note it belongs to, by the first
+ * line of the group's first hunk, the old one for a hunk that only removes lines, so no two
+ * groups share it. It starts with `**`, which `inert` never lets agent text produce.
+ * client/markdown/src/utils/focusSteps.js parses this text and applies the same line rule.
+ */
+function referenceLine(notes, range) {
+  const where = range.newCount > 0 ? `line ${range.newStart}` : `old line ${range.oldStart}`
+  return `**Part of the ${notes === 1 ? 'note' : 'notes'} at ${where}**`
+}
+
 function fileSection(file, why, marker, placement) {
   const lines = [
     `## ${inlineCode(file.path)}${statusNote(file)}`,
@@ -146,15 +161,23 @@ function fileSection(file, why, marker, placement) {
     const fence = fenceFor(hunks)
     return `${fence}diff ${quoted(file.path)}\n${hunks}\n${fence}`
   }
-  // One block per hunk, so focus mode can show a hunk on its own; the blocks join seamlessly in the document.
+  // One block per run of hunks that belong together, so focus mode shows each as a step; the blocks join seamlessly in the document.
   if (!placement) {
     const hunks = splitHunks(hunksOnly(file.diff ?? ''))
     lines.push(...(hunks.length > 0 ? hunks : ['']).map(fenced))
     return lines
   }
-  placement.parts.forEach((hunk, i) => {
-    lines.push(...placement.texts[i].map((text) => inert(oneLine(text))), fenced(hunk))
-  })
+  const { parts, ranges, owner, texts } = placement
+  const shown = new Set()
+  for (const run of hunkRuns(owner)) {
+    if (run.group !== null && shown.has(run.group)) {
+      lines.push(referenceLine(texts[run.group].length, ranges[owner.indexOf(run.group)]))
+    } else if (run.group !== null) {
+      lines.push(...texts[run.group].map((text) => inert(oneLine(text))))
+      shown.add(run.group)
+    }
+    lines.push(fenced(run.hunks.map((i) => parts[i]).join('\n')))
+  }
   return lines
 }
 
