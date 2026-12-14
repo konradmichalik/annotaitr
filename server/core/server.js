@@ -43,6 +43,11 @@ function hostMatchesOrigin(name, hostPort, origin) {
   return name === url.hostname && Number(hostPort ?? defaultPort) === Number(url.port || defaultPort)
 }
 
+function refusalHint(header, value) {
+  const shown = String(value ?? '').slice(0, 200)
+  return `The ${header} "${shown}" is not one this server answers on. Behind a reverse proxy or tunnel, list its origin in ANNOTAITR_PUBLIC_ORIGINS.`
+}
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const OWN_PAGE_FETCH_SITES = new Set(['same-origin', 'none'])
 
@@ -118,11 +123,11 @@ export async function startAnnotatorServer({ bundleDir, htmlContent = null, stat
   // cross-origin access would let other pages read the target or submit.
   app.use((req, res, next) => {
     if (isAllowedHost(req.headers.host, req.socket.localPort, config.host, config.publicOrigins)) { return next() }
-    res.status(403).json({ success: false, error: 'Forbidden host' })
+    res.status(403).json({ success: false, error: 'Forbidden host', hint: refusalHint('Host', req.headers.host) })
   })
   app.use((req, res, next) => {
     if (isAllowedWrite(req.method, req.headers, config.publicOrigins)) { return next() }
-    res.status(403).json({ success: false, error: 'Forbidden origin' })
+    res.status(403).json({ success: false, error: 'Forbidden origin', hint: refusalHint('Origin', req.headers.origin) })
   })
   app.use(express.json({ limit: config.jsonLimit }))
 

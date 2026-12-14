@@ -8,8 +8,9 @@ function get(port, { host, method = 'GET', headers = {} } = {}) {
       host: '127.0.0.1', port, path: '/api/ping', method,
       headers: { ...(host ? { Host: host } : {}), ...headers }
     }, (res) => {
-      res.resume()
-      res.on('end', () => resolve(res))
+      const chunks = []
+      res.on('data', (chunk) => chunks.push(chunk))
+      res.on('end', () => resolve(Object.assign(res, { body: Buffer.concat(chunks).toString() })))
     })
     req.on('error', reject)
     req.end()
@@ -53,6 +54,17 @@ describe('startAnnotatorServer request guard', () => {
     expect((await get(port, { host: `localhost:${port}` })).statusCode).toBe(200)
   })
 
+  it('names the refused Host and the setting that allows it', async () => {
+    const port = await start()
+    const res = await get(port, { host: `review.example.com:${port}` })
+    expect(JSON.parse(res.body)).toEqual({
+      success: false,
+      error: 'Forbidden host',
+      hint: expect.stringContaining('review.example.com')
+    })
+    expect(JSON.parse(res.body).hint).toContain('ANNOTAITR_PUBLIC_ORIGINS')
+  })
+
   it('rejects a foreign Host, as sent after DNS rebinding', async () => {
     const port = await start()
     expect((await get(port, { host: `evil.example:${port}` })).statusCode).toBe(403)
@@ -73,6 +85,15 @@ describe('startAnnotatorServer request guard', () => {
       const site = await get(port, { method: 'POST', headers: { 'Sec-Fetch-Site': 'cross-site' } })
       expect(origin.statusCode).toBe(403)
       expect(site.statusCode).toBe(403)
+    })
+
+    it('names the refused Origin and the setting that allows it', async () => {
+      const port = await startWithPost()
+      const res = await get(port, { method: 'POST', headers: { Origin: 'https://review.example.com' } })
+      const body = JSON.parse(res.body)
+      expect(body.error).toBe('Forbidden origin')
+      expect(body.hint).toContain('https://review.example.com')
+      expect(body.hint).toContain('ANNOTAITR_PUBLIC_ORIGINS')
     })
 
     it('accepts a POST from its own page', async () => {
